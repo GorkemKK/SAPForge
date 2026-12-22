@@ -1,0 +1,23 @@
+node_modules/
+dist/
+erp-template/server/public/
+portal/client/dist/
+portal/server/dist/
+data/
+*.db
+*.db-*
+.secret
+.env
+.env.local
+*.log
+coverage/
+*.tsbuildinfo
+.DS_Store
+Thumbs.db
+
+# Local-only documentation (excluded from public repository)
+SECURITY.md
+CONTRIBUTING.md
+CHANGELOG.md
+docs/
+.github/pull_request_template.md

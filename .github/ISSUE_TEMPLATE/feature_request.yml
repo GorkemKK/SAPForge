@@ -1,0 +1,42 @@
+name: Feature Request
+description: Propose an improvement, T-Code, or module enhancement.
+title: 'feat: '
+labels: ['enhancement']
+body:
+  - type: dropdown
+    id: scope
+    attributes:
+      label: Scope
+      options:
+        - Core / Architecture
+        - MM (Materials Management)
+        - SD (Sales & Distribution)
+        - FI (Financial Accounting)
+        - HR (Human Resources)
+        - PP (Production Planning)
+        - Portal / Generator / Sandbox
+        - Security / Deployment
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem Statement
+      description: What workflow or constraint does this change address?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: Describe the API, schema, UI, or operational design.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives Considered
+      description: Any trade-offs or alternatives evaluated (note if an ADR is recommended).

@@ -1,0 +1,37 @@
+{
+  "name": "sapforge",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SAPForge — Modüler, sıfır bağımlılıklı ERP oluşturucu ve canlı sandbox platformu",
+  "license": "MIT",
+  "scripts": {
+    "setup": "npm --prefix erp-template/client install && npm --prefix portal/server install && npm --prefix portal/client install",
+    "build:erp": "npm --prefix erp-template/client run build",
+    "build:portal": "npm --prefix portal/server run build && npm --prefix portal/client run build",
+    "build": "npm run build:erp && npm run build:portal",
+    "typecheck": "npm --prefix erp-template/client run typecheck && npm --prefix portal/server run typecheck && node portal/client/node_modules/typescript/bin/tsc -p portal/client/tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "npm --prefix erp-template/server test && npm --prefix portal/server test && npm --prefix portal/client test",
+    "smoke": "node scripts/smoke-e2e.mjs",
+    "ci": "npm run format:check && npm run lint && npm run typecheck && npm run test && npm run build",
+    "start": "npm --prefix portal/server run start",
+    "start:portal": "npm --prefix portal/server run start",
+    "start:erp": "node erp-template/server/server.mjs",
+    "dev:portal:server": "npm --prefix portal/server run dev",
+    "dev:portal:client": "npm --prefix portal/client run dev",
+    "dev:erp:client": "npm --prefix erp-template/client run dev"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.25.0",
+    "eslint": "^9.25.0",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "globals": "^16.0.0",
+    "prettier": "^3.5.3",
+    "typescript-eslint": "^8.31.0"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  }
+}

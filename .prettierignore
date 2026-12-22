@@ -1,0 +1,8 @@
+node_modules
+dist
+erp-template/server/public
+portal/client/dist
+portal/server/dist
+package-lock.json
+*.md
+*.svg

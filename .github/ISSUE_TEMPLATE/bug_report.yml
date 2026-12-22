@@ -1,0 +1,52 @@
+name: Bug Report
+description: Report a reproducible bug in SAPForge or a generated ERP instance.
+title: 'fix: '
+labels: ['bug']
+body:
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - Portal Client
+        - Portal Server / Generator / Sandbox
+        - Generated ERP Server
+        - Generated ERP Client
+        - Documentation / Tooling
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: Concise summary of the defect and expected behavior.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Reproduction Steps
+      description: Steps to reproduce the issue (T-Code, API request, or config details).
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      attributes: {}
+      placeholder: |
+        - OS: Windows 11 / Ubuntu 24.04 / macOS
+        - Node.js version: v24.x
+        - Database: SQLite (node:sqlite) / PostgreSQL 16
+        - Browser: Chrome / Edge / Firefox
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant Logs / Response Body
+      render: text
