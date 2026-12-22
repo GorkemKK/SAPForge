@@ -3,7 +3,8 @@ dist/
 erp-template/server/public/
 portal/client/dist/
 portal/server/dist/
-data/
+/data/
+erp-template/server/data/
 *.db
 *.db-*
 .secret
