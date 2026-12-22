@@ -1,0 +1,488 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "SAPForge ERP Server API",
+    "version": "1.0.0",
+    "description": "Zero-dependency Node.js ERP backend API with double-entry FI ledger, MM movement types, MAP valuation, SD invoicing, UBL-TR 1.2 unsigned draft export, HR, PP, and Admin endpoints."
+  },
+  "servers": [{ "url": "http://localhost:4000" }],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "HMAC-SHA256"
+      }
+    }
+  },
+  "security": [{ "bearerAuth": [] }],
+  "paths": {
+    "/api/health": {
+      "get": {
+        "security": [],
+        "summary": "Server health check",
+        "responses": { "200": { "description": "OK" } }
+      }
+    },
+    "/api/config": {
+      "get": {
+        "security": [],
+        "summary": "Public company and module configuration",
+        "responses": { "200": { "description": "Safe config without secrets" } }
+      }
+    },
+    "/api/openapi.json": {
+      "get": {
+        "security": [],
+        "summary": "OpenAPI 3.1 specification",
+        "responses": { "200": { "description": "OpenAPI JSON" } }
+      }
+    },
+    "/api/auth/login": {
+      "post": {
+        "security": [],
+        "summary": "Authenticate user and issue bearer token (8h TTL, 5-attempt lockout, 20 req/min rate limit)",
+        "responses": {
+          "200": { "description": "Token and user" },
+          "401": { "description": "Invalid credentials" },
+          "423": { "description": "Account locked" },
+          "429": { "description": "Rate limited" }
+        }
+      }
+    },
+    "/api/auth/me": {
+      "get": {
+        "summary": "Current authenticated user",
+        "responses": { "200": { "description": "User object" } }
+      }
+    },
+    "/api/auth/change-password": {
+      "post": {
+        "summary": "Change own password (>=10 chars, >=1 letter, >=1 digit, different from current)",
+        "responses": {
+          "200": { "description": "Fresh token and user" },
+          "422": { "description": "Weak password" }
+        }
+      }
+    },
+    "/api/dashboard": {
+      "get": {
+        "summary": "KPIs, low stock alerts, module stats, recent activity",
+        "responses": { "200": { "description": "Dashboard payload" } }
+      }
+    },
+    "/api/mm/movement-types": {
+      "get": {
+        "summary": "List direct-postable MM movement types (101, 201, 261, 311, 551, 561, 601)",
+        "responses": { "200": { "description": "Movement types" } }
+      }
+    },
+    "/api/mm/storage-locations": {
+      "get": {
+        "summary": "List storage locations",
+        "responses": { "200": { "description": "Storage locations" } }
+      }
+    },
+    "/api/mm/materials": {
+      "get": {
+        "summary": "List materials (MM01)",
+        "responses": { "200": { "description": "Materials" } }
+      },
+      "post": {
+        "summary": "Create material",
+        "responses": { "201": { "description": "Created material" } }
+      }
+    },
+    "/api/mm/materials/{id}": {
+      "put": {
+        "summary": "Update material (records change documents)",
+        "responses": { "200": { "description": "Updated material" } }
+      },
+      "delete": {
+        "summary": "Delete material",
+        "responses": { "200": { "description": "Deleted" } }
+      }
+    },
+    "/api/mm/material-documents": {
+      "get": {
+        "summary": "List material documents (MB51)",
+        "responses": { "200": { "description": "Material documents" } }
+      },
+      "post": {
+        "summary": "Post material document (MIGO) with MAP valuation and auto FI WE/WA doc",
+        "responses": {
+          "201": { "description": "Posted material document" },
+          "409": { "description": "Insufficient stock" },
+          "422": { "description": "Invalid movement type or payload" }
+        }
+      }
+    },
+    "/api/mm/material-documents/{id}": {
+      "get": {
+        "summary": "Get material document detail",
+        "responses": { "200": { "description": "Material document" } }
+      }
+    },
+    "/api/mm/material-documents/{id}/cancel": {
+      "post": {
+        "summary": "Cancel material document via reversal movement and FI RV",
+        "responses": {
+          "201": { "description": "Reversal material document" },
+          "409": { "description": "Already cancelled or insufficient stock" }
+        }
+      }
+    },
+    "/api/mm/stock-overview": {
+      "get": {
+        "summary": "Stock overview per storage location (MMBE)",
+        "responses": { "200": { "description": "Stock overview" } }
+      }
+    },
+    "/api/mm/movements": {
+      "get": {
+        "summary": "Legacy compatibility list of goods movements",
+        "responses": { "200": { "description": "Movements" } }
+      },
+      "post": {
+        "summary": "Legacy compatibility movement endpoint (maps IN->101, OUT->201)",
+        "responses": { "201": { "description": "Posted" } }
+      }
+    },
+    "/api/mm/vendors": {
+      "get": {
+        "summary": "List vendors (XK01)",
+        "responses": { "200": { "description": "Vendors" } }
+      },
+      "post": {
+        "summary": "Create vendor",
+        "responses": { "201": { "description": "Created vendor" } }
+      }
+    },
+    "/api/mm/vendors/{id}": {
+      "put": {
+        "summary": "Update vendor (records change documents)",
+        "responses": { "200": { "description": "Updated vendor" } }
+      },
+      "delete": { "summary": "Delete vendor", "responses": { "200": { "description": "Deleted" } } }
+    },
+    "/api/mm/purchase-orders": {
+      "get": {
+        "summary": "List purchase orders (ME21N)",
+        "responses": { "200": { "description": "Purchase orders" } }
+      },
+      "post": {
+        "summary": "Create purchase order (number range 45*)",
+        "responses": { "201": { "description": "Created PO" } }
+      }
+    },
+    "/api/mm/purchase-orders/{id}": {
+      "put": {
+        "summary": "Edit DRAFT or ORDERED purchase order",
+        "responses": {
+          "200": { "description": "Updated PO" },
+          "409": { "description": "Invalid status" }
+        }
+      }
+    },
+    "/api/mm/purchase-orders/{id}/status": {
+      "patch": {
+        "summary": "Update PO status; RECEIVED posts 101 GR and FI WE doc (direct overwrite from RECEIVED returns 409 USE_REVERT_ENDPOINT)",
+        "responses": {
+          "200": { "description": "Updated PO" },
+          "409": { "description": "Invalid transition or USE_REVERT_ENDPOINT" }
+        }
+      }
+    },
+    "/api/mm/purchase-orders/{id}/revert": {
+      "post": {
+        "summary": "Revert RECEIVED PO via 102 reversal material document and FI RV",
+        "responses": {
+          "200": { "description": "Reverted PO" },
+          "409": { "description": "Invalid status" }
+        }
+      }
+    },
+    "/api/sd/customers": {
+      "get": {
+        "summary": "List customers (XD01)",
+        "responses": { "200": { "description": "Customers" } }
+      },
+      "post": {
+        "summary": "Create customer",
+        "responses": { "201": { "description": "Created customer" } }
+      }
+    },
+    "/api/sd/customers/{id}": {
+      "put": {
+        "summary": "Update customer (records change documents)",
+        "responses": { "200": { "description": "Updated customer" } }
+      },
+      "delete": {
+        "summary": "Delete customer",
+        "responses": { "200": { "description": "Deleted" } }
+      }
+    },
+    "/api/sd/orders": {
+      "get": {
+        "summary": "List sales orders (VA01)",
+        "responses": { "200": { "description": "Orders" } }
+      },
+      "post": {
+        "summary": "Create sales order (number range 10*)",
+        "responses": { "201": { "description": "Created order" } }
+      }
+    },
+    "/api/sd/orders/{id}": {
+      "put": {
+        "summary": "Edit DRAFT or CONFIRMED sales order",
+        "responses": {
+          "200": { "description": "Updated order" },
+          "409": { "description": "Invalid status" }
+        }
+      }
+    },
+    "/api/sd/orders/{id}/status": {
+      "patch": {
+        "summary": "Update order status; SHIPPED posts 601 GI if linked; INVOICED creates 16-char invoice + FI DR doc",
+        "responses": {
+          "200": { "description": "Updated order" },
+          "409": { "description": "Invalid transition, USE_REVERT_ENDPOINT, or USE_INVOICE_CANCEL" }
+        }
+      }
+    },
+    "/api/sd/orders/{id}/revert-shipment": {
+      "post": {
+        "summary": "Revert SHIPPED sales order via 602 reversal and FI RV back to CONFIRMED",
+        "responses": {
+          "200": { "description": "Reverted order" },
+          "409": { "description": "Invalid status" }
+        }
+      }
+    },
+    "/api/sd/invoices": {
+      "get": {
+        "summary": "List invoices (VF01)",
+        "responses": { "200": { "description": "Invoices" } }
+      }
+    },
+    "/api/sd/invoices/{id}": {
+      "get": {
+        "summary": "Get invoice detail",
+        "responses": { "200": { "description": "Invoice" } }
+      }
+    },
+    "/api/sd/invoices/{id}/cancel": {
+      "post": {
+        "summary": "VF11 invoice cancellation: reverses FI DR doc via RV and reverts parent order",
+        "responses": {
+          "200": { "description": "Cancelled invoice" },
+          "409": { "description": "Already cancelled" }
+        }
+      }
+    },
+    "/api/sd/invoices/{id}/send-einvoice": {
+      "post": {
+        "summary": "Send UBL-TR 1.2 invoice to configured integrator (DRY_RUN or WEBHOOK)",
+        "responses": {
+          "200": { "description": "Transmission result" },
+          "409": { "description": "Invoice cancelled" }
+        }
+      }
+    },
+    "/api/sd/invoices/{id}/transmissions": {
+      "get": {
+        "summary": "List e-Fatura transmission history for an invoice",
+        "responses": { "200": { "description": "Transmission records" } }
+      }
+    },
+    "/api/sd/invoices/{id}/ubl": {
+      "get": {
+        "summary": "Export unsigned UBL-TR 1.2 TEMELFATURA XML draft",
+        "responses": { "200": { "description": "XML document" } }
+      }
+    },
+    "/api/fi/accounts": {
+      "get": {
+        "summary": "List active Turkish Uniform Chart of Accounts",
+        "responses": { "200": { "description": "Accounts" } }
+      }
+    },
+    "/api/fi/documents": {
+      "get": {
+        "summary": "List FI journal documents (FB03)",
+        "responses": { "200": { "description": "Documents" } }
+      },
+      "post": {
+        "summary": "Post balanced double-entry FI document (FB50)",
+        "responses": {
+          "201": { "description": "Posted document" },
+          "422": { "description": "Unbalanced or invalid account" }
+        }
+      }
+    },
+    "/api/fi/documents/{id}": {
+      "get": {
+        "summary": "Get FI document detail",
+        "responses": { "200": { "description": "Document" } }
+      }
+    },
+    "/api/fi/documents/{id}/reverse": {
+      "post": {
+        "summary": "Reverse FI document with RV posting",
+        "responses": {
+          "201": { "description": "Reversal document" },
+          "409": { "description": "Already reversed" }
+        }
+      }
+    },
+    "/api/fi/trial-balance": {
+      "get": {
+        "summary": "Trial balance (F.01)",
+        "responses": { "200": { "description": "Trial balance" } }
+      }
+    },
+    "/api/fi/summary": {
+      "get": {
+        "summary": "Financial summary derived from FI ledger",
+        "responses": { "200": { "description": "Summary" } }
+      }
+    },
+    "/api/hr/employees": {
+      "get": {
+        "summary": "List employees (PA30)",
+        "responses": { "200": { "description": "Employees" } }
+      },
+      "post": {
+        "summary": "Create employee (number range P*)",
+        "responses": { "201": { "description": "Created employee" } }
+      }
+    },
+    "/api/hr/employees/{id}": {
+      "put": {
+        "summary": "Update employee (records change documents)",
+        "responses": { "200": { "description": "Updated employee" } }
+      },
+      "delete": {
+        "summary": "Delete employee",
+        "responses": { "200": { "description": "Deleted" } }
+      }
+    },
+    "/api/hr/leaves": {
+      "get": {
+        "summary": "List leave requests",
+        "responses": { "200": { "description": "Leaves" } }
+      },
+      "post": {
+        "summary": "Create leave request",
+        "responses": { "201": { "description": "Created leave" } }
+      }
+    },
+    "/api/hr/leaves/{id}/status": {
+      "patch": {
+        "summary": "Approve or reject leave request",
+        "responses": { "200": { "description": "Updated leave" } }
+      }
+    },
+    "/api/pp/boms": {
+      "get": { "summary": "List BOMs (CS01)", "responses": { "200": { "description": "BOMs" } } },
+      "post": { "summary": "Create BOM", "responses": { "201": { "description": "Created BOM" } } }
+    },
+    "/api/pp/boms/{id}": {
+      "put": {
+        "summary": "Update BOM (records change documents)",
+        "responses": { "200": { "description": "Updated BOM" } }
+      },
+      "delete": { "summary": "Delete BOM", "responses": { "200": { "description": "Deleted" } } }
+    },
+    "/api/pp/work-orders": {
+      "get": {
+        "summary": "List work orders (CO01)",
+        "responses": { "200": { "description": "Work orders" } }
+      },
+      "post": {
+        "summary": "Create work order (number range 100*)",
+        "responses": { "201": { "description": "Created work order" } }
+      }
+    },
+    "/api/pp/work-orders/{id}": {
+      "put": {
+        "summary": "Edit PLANNED or IN_PROGRESS work order",
+        "responses": {
+          "200": { "description": "Updated work order" },
+          "409": { "description": "Invalid status" }
+        }
+      }
+    },
+    "/api/pp/work-orders/{id}/reopen": {
+      "post": {
+        "summary": "Reopen COMPLETED or CANCELLED work order",
+        "responses": {
+          "200": { "description": "Reopened work order" },
+          "409": { "description": "Invalid status" }
+        }
+      }
+    },
+    "/api/pp/work-orders/{id}/status": {
+      "patch": {
+        "summary": "Update work order status",
+        "responses": { "200": { "description": "Updated work order" } }
+      }
+    },
+    "/api/admin/users": {
+      "get": { "summary": "List users (SU01)", "responses": { "200": { "description": "Users" } } },
+      "post": {
+        "summary": "Create user (ADMIN only)",
+        "responses": { "201": { "description": "Created user" } }
+      }
+    },
+    "/api/admin/users/{id}": {
+      "delete": {
+        "summary": "Delete user (ADMIN only)",
+        "responses": { "200": { "description": "Deleted" } }
+      }
+    },
+    "/api/admin/audit-logs": {
+      "get": {
+        "summary": "List audit logs",
+        "responses": { "200": { "description": "Audit logs" } }
+      }
+    },
+    "/api/admin/change-documents": {
+      "get": {
+        "summary": "List field-level change documents",
+        "responses": { "200": { "description": "Change documents" } }
+      }
+    },
+    "/api/admin/network": {
+      "get": {
+        "summary": "Local and office LAN URLs for multi-user access",
+        "responses": { "200": { "description": "Network info" } }
+      }
+    },
+    "/api/admin/integrations/einvoice": {
+      "get": {
+        "summary": "Get e-Fatura integrator config (API key masked)",
+        "responses": { "200": { "description": "Integrator settings" } }
+      },
+      "put": {
+        "summary": "Update e-Fatura integrator config (ADMIN only)",
+        "responses": {
+          "200": { "description": "Updated settings" },
+          "422": { "description": "Invalid URL or provider" }
+        }
+      }
+    },
+    "/api/admin/integrations/einvoice/test": {
+      "post": {
+        "summary": "Test e-Fatura integrator connectivity (ADMIN only)",
+        "responses": { "200": { "description": "Test result" } }
+      }
+    },
+    "/api/admin/export": {
+      "get": {
+        "summary": "Full JSON backup of all active tables without password_hash (ADMIN only)",
+        "responses": { "200": { "description": "JSON backup attachment" } }
+      }
+    }
+  }
+}

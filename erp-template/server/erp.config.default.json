@@ -1,0 +1,82 @@
+{
+  "company": {
+    "name": "Anadolu Sanayi A.Ş.",
+    "slug": "anadolu-sanayi",
+    "companyCode": "1000",
+    "sector": "Üretim & Dağıtım",
+    "taxId": "1234567890",
+    "primaryColor": "#0A6ED1",
+    "logoText": "AS"
+  },
+  "localization": {
+    "language": "tr",
+    "currency": "TRY",
+    "vatRate": 20
+  },
+  "modules": ["MM", "SD", "FI", "HR", "PP"],
+  "customFields": [
+    {
+      "id": "cf_mat_oem",
+      "entity": "material",
+      "key": "oem_code",
+      "label": "OEM / Üretici Kodu",
+      "type": "text",
+      "required": false
+    },
+    {
+      "id": "cf_mat_grade",
+      "entity": "material",
+      "key": "quality_grade",
+      "label": "Kalite Sınıfı",
+      "type": "select",
+      "required": false,
+      "options": ["A - Birinci Sınıf", "B - Standart", "C - Ekonomik"]
+    },
+    {
+      "id": "cf_cust_tier",
+      "entity": "customer",
+      "key": "customer_tier",
+      "label": "Müşteri Segmenti",
+      "type": "select",
+      "required": false,
+      "options": ["VIP", "Kurumsal", "KOBİ", "Bayi"]
+    }
+  ],
+  "users": [
+    {
+      "name": "Ahmet Yılmaz",
+      "email": "admin@anadolu-erp.local",
+      "password": "Admin123!",
+      "role": "ADMIN",
+      "department": "Bilgi Teknolojileri"
+    },
+    {
+      "name": "Elif Kaya",
+      "email": "depo@anadolu-erp.local",
+      "password": "User123!",
+      "role": "MM_USER",
+      "department": "Satın Alma & Lojistik"
+    },
+    {
+      "name": "Mehmet Demir",
+      "email": "satis@anadolu-erp.local",
+      "password": "User123!",
+      "role": "SD_USER",
+      "department": "Satış & Pazarlama"
+    },
+    {
+      "name": "Zeynep Arslan",
+      "email": "finans@anadolu-erp.local",
+      "password": "User123!",
+      "role": "FI_USER",
+      "department": "Finans & Muhasebe"
+    }
+  ],
+  "deployment": {
+    "dbType": "sqlite",
+    "targetOs": "both",
+    "port": 4000,
+    "includeDemoData": true,
+    "appTitle": "Anadolu Sanayi ERP"
+  }
+}

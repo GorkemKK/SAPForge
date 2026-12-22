@@ -1,0 +1,721 @@
+import {
+  httpError,
+  isModuleEnabled,
+  parsePositiveInt,
+  round2,
+  sanitizeText,
+  todayIsoDate,
+  toNumber,
+} from '../http-utils.mjs';
+import { fromMinor, postDocument, reverseDocument, toMinor } from './ledger.mjs';
+import { nextNumber } from './number-range.mjs';
+
+export const STORAGE_LOCATIONS = [
+  { code: '0001', name_tr: 'Ana Depo', name_en: 'Main Warehouse' },
+  { code: '0002', name_tr: 'Üretim', name_en: 'Production' },
+  { code: '0003', name_tr: 'Sevkiyat', name_en: 'Shipping' },
+];
+
+export const DIRECT_MOVEMENT_TYPES = [
+  {
+    code: '101',
+    name_tr: 'Mal Girişi (Satın Alma)',
+    name_en: 'Goods Receipt (PO)',
+    direction: 'IN',
+    requires: ['unit_price'],
+    reversal: '102',
+    fiDocType: 'WE',
+    fiDebit: '153',
+    fiCredit: '320',
+  },
+  {
+    code: '201',
+    name_tr: 'Masraf Yeri Mal Çıkışı',
+    name_en: 'Goods Issue to Cost Center',
+    direction: 'OUT',
+    requires: ['cost_center'],
+    reversal: '202',
+    fiDocType: 'WA',
+    fiDebit: '770',
+    fiCredit: '153',
+  },
+  {
+    code: '261',
+    name_tr: 'Üretime Mal Çıkışı',
+    name_en: 'Goods Issue to Production Order',
+    direction: 'OUT',
+    requires: ['order_ref'],
+    reversal: '262',
+    fiDocType: 'WA',
+    fiDebit: '710',
+    fiCredit: '153',
+  },
+  {
+    code: '311',
+    name_tr: 'Depolar Arası Transfer',
+    name_en: 'Storage Location Transfer',
+    direction: 'TRANSFER',
+    requires: ['to_storage_location'],
+    reversal: '312',
+    fiDocType: null,
+    fiDebit: null,
+    fiCredit: null,
+  },
+  {
+    code: '551',
+    name_tr: 'Hurda / Fire Çıkışı',
+    name_en: 'Scrap / Write-off',
+    direction: 'OUT',
+    requires: [],
+    reversal: '552',
+    fiDocType: 'WA',
+    fiDebit: '689',
+    fiCredit: '153',
+  },
+  {
+    code: '561',
+    name_tr: 'Açılış Stoku Girişi',
+    name_en: 'Initial Stock Entry',
+    direction: 'IN',
+    requires: ['unit_price'],
+    reversal: '562',
+    fiDocType: 'WE',
+    fiDebit: '153',
+    fiCredit: '500',
+  },
+  {
+    code: '601',
+    name_tr: 'Teslimat Mal Çıkışı',
+    name_en: 'Goods Issue for Delivery',
+    direction: 'OUT',
+    requires: [],
+    reversal: '602',
+    fiDocType: 'WA',
+    fiDebit: '621',
+    fiCredit: '153',
+  },
+];
+
+const MOVEMENT_MAP = new Map(DIRECT_MOVEMENT_TYPES.map((m) => [m.code, m]));
+const REVERSAL_CODES = new Set(DIRECT_MOVEMENT_TYPES.map((m) => m.reversal));
+
+export function computeMovingAveragePrice(oldQty, oldMap, addQty, unitPrice) {
+  const oq = Math.max(0, Number(oldQty || 0));
+  const om = Math.max(0, Number(oldMap || 0));
+  const aq = Math.max(0, Number(addQty || 0));
+  const up = Math.max(0, Number(unitPrice || 0));
+  const totalQty = oq + aq;
+  if (totalQty <= 0) return round2(up);
+  return round2((oq * om + aq * up) / totalQty);
+}
+
+export async function seedStorageLocations(db) {
+  for (const sl of STORAGE_LOCATIONS) {
+    await db.execute(
+      `INSERT INTO mm_storage_locations (code, name_tr, name_en)
+       VALUES (?, ?, ?)
+       ON CONFLICT (code) DO NOTHING`,
+      [sl.code, sl.name_tr, sl.name_en]
+    );
+  }
+}
+
+export function listMovementTypes(config) {
+  const isEn = config?.localization?.language === 'en';
+  return DIRECT_MOVEMENT_TYPES.map((m) => ({
+    code: m.code,
+    name: isEn ? m.name_en : m.name_tr,
+    direction: m.direction,
+    requires: m.requires,
+    reversal: m.reversal,
+  }));
+}
+
+export async function listStorageLocations(db, config) {
+  const isEn = config?.localization?.language === 'en';
+  const rows = await db.queryAll(
+    'SELECT code, name_tr, name_en FROM mm_storage_locations ORDER BY code ASC'
+  );
+  return rows.map((r) => ({
+    code: r.code,
+    name: isEn ? r.name_en : r.name_tr,
+  }));
+}
+
+async function getLocationStock(tx, materialId, storageLocation) {
+  const row = await tx.queryOne(
+    'SELECT quantity FROM mm_stock WHERE material_id = ? AND storage_location = ?',
+    [materialId, storageLocation]
+  );
+  return toNumber(row?.quantity, 0);
+}
+
+async function setLocationStock(tx, materialId, storageLocation, quantity) {
+  await tx.execute(
+    `INSERT INTO mm_stock (material_id, storage_location, quantity)
+     VALUES (?, ?, ?)
+     ON CONFLICT (material_id, storage_location) DO UPDATE SET quantity = excluded.quantity`,
+    [materialId, storageLocation, round2(quantity)]
+  );
+}
+
+export async function getMaterialDocumentById(db, id) {
+  const doc = await db.queryOne('SELECT * FROM mm_material_documents WHERE id = ?', [id]);
+  if (!doc) return null;
+
+  let fiDocNo = null;
+  if (doc.fi_document_id) {
+    const fiRow = await db.queryOne('SELECT doc_no FROM fi_documents WHERE id = ?', [
+      doc.fi_document_id,
+    ]);
+    fiDocNo = fiRow?.doc_no || null;
+  }
+
+  const items = await db.queryAll(
+    `SELECT i.*, m.code AS material_code, m.name AS material_name
+     FROM mm_material_document_items i
+     LEFT JOIN mm_materials m ON m.id = i.material_id
+     WHERE i.document_id = ?
+     ORDER BY i.line_no ASC`,
+    [doc.id]
+  );
+
+  return {
+    id: doc.id,
+    mat_doc_no: doc.mat_doc_no,
+    fiscal_year: Number(doc.fiscal_year),
+    movement_type: doc.movement_type,
+    posting_date: doc.posting_date,
+    reference: doc.reference || '',
+    header_text: doc.header_text || '',
+    fi_document_id: doc.fi_document_id ?? null,
+    fi_document_no: fiDocNo,
+    cancels: doc.cancels ?? null,
+    cancelled_by: doc.cancelled_by ?? null,
+    created_by: doc.created_by || '',
+    created_at: doc.created_at,
+    items: items.map((it) => ({
+      id: it.id,
+      line_no: Number(it.line_no),
+      material_id: it.material_id,
+      material_code: it.material_code || '',
+      material_name: it.material_name || '',
+      quantity: toNumber(it.quantity, 0),
+      unit: it.unit || 'ADET',
+      storage_location: it.storage_location,
+      to_storage_location: it.to_storage_location || null,
+      amount: fromMinor(it.amount_minor),
+      amount_minor: Number(it.amount_minor || 0),
+      po_id: it.po_id ?? null,
+      cost_center: it.cost_center || null,
+      order_ref: it.order_ref || null,
+    })),
+  };
+}
+
+export async function listMaterialDocuments(db, filters = {}) {
+  const conditions = [];
+  const params = [];
+  if (filters.movement_type) {
+    conditions.push('movement_type = ?');
+    params.push(String(filters.movement_type).trim());
+  }
+  const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+  const docs = await db.queryAll(
+    `SELECT * FROM mm_material_documents ${where} ORDER BY id DESC`,
+    params
+  );
+  if (docs.length === 0) return [];
+
+  const fiIds = docs.map((d) => d.fi_document_id).filter((id) => id != null);
+  const fiMap = new Map();
+  if (fiIds.length > 0) {
+    const placeholders = fiIds.map(() => '?').join(',');
+    const fiRows = await db.queryAll(
+      `SELECT id, doc_no FROM fi_documents WHERE id IN (${placeholders})`,
+      fiIds
+    );
+    for (const f of fiRows) fiMap.set(f.id, f.doc_no);
+  }
+
+  const docIds = docs.map((d) => d.id);
+  const docPlaceholders = docIds.map(() => '?').join(',');
+  const allItems = await db.queryAll(
+    `SELECT i.*, m.code AS material_code, m.name AS material_name
+     FROM mm_material_document_items i
+     LEFT JOIN mm_materials m ON m.id = i.material_id
+     WHERE i.document_id IN (${docPlaceholders})
+     ORDER BY i.document_id ASC, i.line_no ASC`,
+    docIds
+  );
+
+  const itemMap = new Map();
+  for (const it of allItems) {
+    if (!itemMap.has(it.document_id)) itemMap.set(it.document_id, []);
+    itemMap.get(it.document_id).push({
+      id: it.id,
+      line_no: Number(it.line_no),
+      material_id: it.material_id,
+      material_code: it.material_code || '',
+      material_name: it.material_name || '',
+      quantity: toNumber(it.quantity, 0),
+      unit: it.unit || 'ADET',
+      storage_location: it.storage_location,
+      to_storage_location: it.to_storage_location || null,
+      amount: fromMinor(it.amount_minor),
+      amount_minor: Number(it.amount_minor || 0),
+      po_id: it.po_id ?? null,
+      cost_center: it.cost_center || null,
+      order_ref: it.order_ref || null,
+    });
+  }
+
+  return docs.map((doc) => ({
+    id: doc.id,
+    mat_doc_no: doc.mat_doc_no,
+    fiscal_year: Number(doc.fiscal_year),
+    movement_type: doc.movement_type,
+    posting_date: doc.posting_date,
+    reference: doc.reference || '',
+    header_text: doc.header_text || '',
+    fi_document_id: doc.fi_document_id ?? null,
+    fi_document_no: doc.fi_document_id ? fiMap.get(doc.fi_document_id) || null : null,
+    cancels: doc.cancels ?? null,
+    cancelled_by: doc.cancelled_by ?? null,
+    created_by: doc.created_by || '',
+    created_at: doc.created_at,
+    items: itemMap.get(doc.id) || [],
+  }));
+}
+
+export async function postMaterialDocument(db, payload = {}, user = null, config = {}) {
+  const movementType = String(payload.movement_type || '').trim();
+  if (REVERSAL_CODES.has(movementType)) {
+    throw httpError(
+      422,
+      'REVERSAL_TYPE_NOT_ALLOWED',
+      `Movement type ${movementType} can only be posted via document cancellation`
+    );
+  }
+  const def = MOVEMENT_MAP.get(movementType);
+  if (!def) {
+    throw httpError(422, 'INVALID_MOVEMENT_TYPE', `Unsupported movement type: ${movementType}`);
+  }
+
+  const items = Array.isArray(payload.items) ? payload.items : [];
+  if (items.length === 0) {
+    throw httpError(422, 'VALIDATION_ERROR', 'At least one item is required');
+  }
+
+  const postingDate = /^\d{4}-\d{2}-\d{2}/.test(String(payload.posting_date || ''))
+    ? String(payload.posting_date).slice(0, 10)
+    : todayIsoDate();
+  const fiscalYear = Number(postingDate.slice(0, 4));
+  const fiEnabled = isModuleEnabled(config, 'FI');
+
+  return db.transaction(async (tx) => {
+    const matDocNo = await nextNumber(tx, 'MAT_DOC', fiscalYear);
+    const preparedItems = [];
+    const fiLines = [];
+
+    for (let i = 0; i < items.length; i++) {
+      const raw = items[i] || {};
+      const materialId = parsePositiveInt(raw.material_id);
+      const quantity = round2(toNumber(raw.quantity, 0));
+      const storageLocation = sanitizeText(raw.storage_location || '0001', 20);
+      const toStorageLocation = raw.to_storage_location
+        ? sanitizeText(raw.to_storage_location, 20)
+        : null;
+      const costCenter = raw.cost_center ? sanitizeText(raw.cost_center, 60) : null;
+      const orderRef = raw.order_ref ? sanitizeText(raw.order_ref, 60) : null;
+      const poId = parsePositiveInt(raw.po_id);
+
+      if (!materialId || quantity <= 0) {
+        throw httpError(
+          422,
+          'VALIDATION_ERROR',
+          `Item ${i + 1}: valid material_id and positive quantity are required`
+        );
+      }
+
+      if (movementType === '201' && !costCenter) {
+        throw httpError(
+          422,
+          'VALIDATION_ERROR',
+          `Item ${i + 1}: cost_center is required for movement type 201`
+        );
+      }
+      if (movementType === '261' && !orderRef) {
+        throw httpError(
+          422,
+          'VALIDATION_ERROR',
+          `Item ${i + 1}: order_ref is required for movement type 261`
+        );
+      }
+      if (movementType === '311') {
+        if (!toStorageLocation || toStorageLocation === storageLocation) {
+          throw httpError(
+            422,
+            'VALIDATION_ERROR',
+            `Item ${i + 1}: valid different to_storage_location is required for movement type 311`
+          );
+        }
+      }
+
+      const locExists = await tx.queryOne('SELECT code FROM mm_storage_locations WHERE code = ?', [
+        storageLocation,
+      ]);
+      if (!locExists) {
+        throw httpError(
+          422,
+          'INVALID_STORAGE_LOCATION',
+          `Unknown storage location: ${storageLocation}`
+        );
+      }
+      if (toStorageLocation) {
+        const toExists = await tx.queryOne('SELECT code FROM mm_storage_locations WHERE code = ?', [
+          toStorageLocation,
+        ]);
+        if (!toExists) {
+          throw httpError(
+            422,
+            'INVALID_STORAGE_LOCATION',
+            `Unknown target storage location: ${toStorageLocation}`
+          );
+        }
+      }
+
+      const material = await tx.queryOne('SELECT * FROM mm_materials WHERE id = ?', [materialId]);
+      if (!material) {
+        throw httpError(404, 'MATERIAL_NOT_FOUND', `Material ${materialId} not found`);
+      }
+
+      const oldPlantQty = toNumber(material.stock_qty, 0);
+      const oldMap = toNumber(material.unit_price, 0);
+      const srcLocQty = await getLocationStock(tx, material.id, storageLocation);
+
+      let amountMinor = 0;
+      let vendorPartnerId = null;
+
+      if (def.direction === 'IN') {
+        const unitPrice =
+          raw.unit_price != null &&
+          Number.isFinite(Number(raw.unit_price)) &&
+          Number(raw.unit_price) >= 0
+            ? Number(raw.unit_price)
+            : oldMap;
+        const newMap = computeMovingAveragePrice(oldPlantQty, oldMap, quantity, unitPrice);
+        const newPlantQty = round2(oldPlantQty + quantity);
+        await setLocationStock(tx, material.id, storageLocation, srcLocQty + quantity);
+        await tx.execute('UPDATE mm_materials SET stock_qty = ?, unit_price = ? WHERE id = ?', [
+          newPlantQty,
+          newMap,
+          material.id,
+        ]);
+        amountMinor = toMinor(quantity * unitPrice);
+
+        if (poId && movementType === '101') {
+          const po = await tx.queryOne('SELECT vendor_id FROM mm_purchase_orders WHERE id = ?', [
+            poId,
+          ]);
+          if (po?.vendor_id) vendorPartnerId = po.vendor_id;
+        }
+      } else if (def.direction === 'OUT') {
+        if (srcLocQty < quantity) {
+          throw httpError(409, 'INSUFFICIENT_STOCK', `Insufficient stock in ${storageLocation}`, {
+            material_id: material.id,
+            available: srcLocQty,
+          });
+        }
+        const newPlantQty = round2(Math.max(0, oldPlantQty - quantity));
+        await setLocationStock(tx, material.id, storageLocation, round2(srcLocQty - quantity));
+        await tx.execute('UPDATE mm_materials SET stock_qty = ? WHERE id = ?', [
+          newPlantQty,
+          material.id,
+        ]);
+        amountMinor = toMinor(quantity * oldMap);
+      } else if (def.direction === 'TRANSFER') {
+        if (srcLocQty < quantity) {
+          throw httpError(409, 'INSUFFICIENT_STOCK', `Insufficient stock in ${storageLocation}`, {
+            material_id: material.id,
+            available: srcLocQty,
+          });
+        }
+        const dstLocQty = await getLocationStock(tx, material.id, toStorageLocation);
+        await setLocationStock(tx, material.id, storageLocation, round2(srcLocQty - quantity));
+        await setLocationStock(tx, material.id, toStorageLocation, round2(dstLocQty + quantity));
+        amountMinor = toMinor(quantity * oldMap);
+      }
+
+      preparedItems.push({
+        line_no: i + 1,
+        material_id: material.id,
+        quantity,
+        unit: material.unit || 'ADET',
+        storage_location: storageLocation,
+        to_storage_location: toStorageLocation,
+        amount_minor: amountMinor,
+        po_id: poId,
+        cost_center: costCenter,
+        order_ref: orderRef,
+      });
+
+      if (fiEnabled && def.fiDocType && amountMinor > 0) {
+        const lineText = `${matDocNo} ${movementType} ${material.code}`;
+        fiLines.push({
+          account_code: def.fiDebit,
+          debit_minor: amountMinor,
+          credit_minor: 0,
+          text: lineText,
+        });
+        fiLines.push({
+          account_code: def.fiCredit,
+          debit_minor: 0,
+          credit_minor: amountMinor,
+          partner_type: def.fiCredit === '320' && vendorPartnerId ? 'VENDOR' : null,
+          partner_id: def.fiCredit === '320' && vendorPartnerId ? vendorPartnerId : null,
+          text: lineText,
+        });
+      }
+    }
+
+    let fiDocId = null;
+    if (fiEnabled && def.fiDocType && fiLines.length >= 2) {
+      const fiDoc = await postDocument(
+        tx,
+        {
+          header: {
+            doc_type: def.fiDocType,
+            posting_date: postingDate,
+            document_date: postingDate,
+            reference: matDocNo,
+            header_text: payload.header_text || `MM ${movementType} ${matDocNo}`,
+            source: 'MM_GOODS_MOVEMENT',
+            source_id: matDocNo,
+          },
+          lines: fiLines,
+        },
+        user,
+        config
+      );
+      fiDocId = fiDoc.id;
+    }
+
+    const insertDoc = await tx.execute(
+      `INSERT INTO mm_material_documents (
+        mat_doc_no, fiscal_year, movement_type, posting_date, reference, header_text,
+        fi_document_id, cancels, cancelled_by, created_by, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?)`,
+      [
+        matDocNo,
+        fiscalYear,
+        movementType,
+        postingDate,
+        sanitizeText(payload.reference || '', 100),
+        sanitizeText(payload.header_text || '', 300),
+        fiDocId,
+        user?.name || 'System',
+        new Date().toISOString(),
+      ]
+    );
+
+    const docId = insertDoc.insertId;
+    for (const item of preparedItems) {
+      await tx.execute(
+        `INSERT INTO mm_material_document_items (
+          document_id, line_no, material_id, quantity, unit, storage_location,
+          to_storage_location, amount_minor, po_id, cost_center, order_ref
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          docId,
+          item.line_no,
+          item.material_id,
+          item.quantity,
+          item.unit,
+          item.storage_location,
+          item.to_storage_location,
+          item.amount_minor,
+          item.po_id,
+          item.cost_center,
+          item.order_ref,
+        ]
+      );
+    }
+
+    return getMaterialDocumentById(tx, docId);
+  });
+}
+
+export async function cancelMaterialDocument(db, id, user = null, reason = '', config = {}) {
+  const fiEnabled = isModuleEnabled(config, 'FI');
+
+  return db.transaction(async (tx) => {
+    const doc = await tx.queryOne('SELECT * FROM mm_material_documents WHERE id = ?', [id]);
+    if (!doc) {
+      throw httpError(404, 'DOCUMENT_NOT_FOUND', `Material document ${id} not found`);
+    }
+    if (doc.cancelled_by != null || doc.cancels != null) {
+      throw httpError(
+        409,
+        'ALREADY_CANCELLED',
+        `Material document ${doc.mat_doc_no} is already cancelled or is a reversal`
+      );
+    }
+
+    const def = MOVEMENT_MAP.get(doc.movement_type);
+    if (!def) {
+      throw httpError(
+        422,
+        'INVALID_MOVEMENT_TYPE',
+        `Cannot cancel movement type ${doc.movement_type}`
+      );
+    }
+
+    const items = await tx.queryAll(
+      'SELECT * FROM mm_material_document_items WHERE document_id = ? ORDER BY line_no ASC',
+      [doc.id]
+    );
+
+    // Reverse stock changes cleanly inside the same transaction
+    for (const it of items) {
+      const mat = await tx.queryOne('SELECT * FROM mm_materials WHERE id = ?', [it.material_id]);
+      if (!mat) continue;
+      const qty = toNumber(it.quantity, 0);
+      const plantQty = toNumber(mat.stock_qty, 0);
+      const srcQty = await getLocationStock(tx, mat.id, it.storage_location);
+
+      if (def.direction === 'IN') {
+        if (srcQty < qty) {
+          throw httpError(
+            409,
+            'INSUFFICIENT_STOCK',
+            `Cannot cancel receipt: only ${srcQty} available in ${it.storage_location}`,
+            { material_id: mat.id, available: srcQty }
+          );
+        }
+        await setLocationStock(tx, mat.id, it.storage_location, round2(srcQty - qty));
+        await tx.execute('UPDATE mm_materials SET stock_qty = ? WHERE id = ?', [
+          round2(Math.max(0, plantQty - qty)),
+          mat.id,
+        ]);
+      } else if (def.direction === 'OUT') {
+        await setLocationStock(tx, mat.id, it.storage_location, round2(srcQty + qty));
+        await tx.execute('UPDATE mm_materials SET stock_qty = ? WHERE id = ?', [
+          round2(plantQty + qty),
+          mat.id,
+        ]);
+      } else if (def.direction === 'TRANSFER') {
+        const dstQty = await getLocationStock(tx, mat.id, it.to_storage_location);
+        if (dstQty < qty) {
+          throw httpError(
+            409,
+            'INSUFFICIENT_STOCK',
+            `Cannot cancel transfer: only ${dstQty} available in ${it.to_storage_location}`,
+            { material_id: mat.id, available: dstQty }
+          );
+        }
+        await setLocationStock(tx, mat.id, it.to_storage_location, round2(dstQty - qty));
+        await setLocationStock(tx, mat.id, it.storage_location, round2(srcQty + qty));
+      }
+    }
+
+    let revFiDocId = null;
+    if (fiEnabled && doc.fi_document_id) {
+      const revFi = await reverseDocument(
+        tx,
+        doc.fi_document_id,
+        user,
+        reason || `Cancel ${doc.mat_doc_no}`,
+        config
+      );
+      revFiDocId = revFi.id;
+    }
+
+    const postingDate = todayIsoDate();
+    const fiscalYear = Number(postingDate.slice(0, 4));
+    const revMatDocNo = await nextNumber(tx, 'MAT_DOC', fiscalYear);
+
+    const insertRev = await tx.execute(
+      `INSERT INTO mm_material_documents (
+        mat_doc_no, fiscal_year, movement_type, posting_date, reference, header_text,
+        fi_document_id, cancels, cancelled_by, created_by, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)`,
+      [
+        revMatDocNo,
+        fiscalYear,
+        def.reversal,
+        postingDate,
+        doc.mat_doc_no,
+        sanitizeText(reason || `Cancellation of ${doc.mat_doc_no}`, 300),
+        revFiDocId,
+        doc.id,
+        user?.name || 'System',
+        new Date().toISOString(),
+      ]
+    );
+
+    const revDocId = insertRev.insertId;
+    for (const it of items) {
+      await tx.execute(
+        `INSERT INTO mm_material_document_items (
+          document_id, line_no, material_id, quantity, unit, storage_location,
+          to_storage_location, amount_minor, po_id, cost_center, order_ref
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          revDocId,
+          it.line_no,
+          it.material_id,
+          it.quantity,
+          it.unit,
+          it.storage_location,
+          it.to_storage_location,
+          it.amount_minor,
+          it.po_id,
+          it.cost_center,
+          it.order_ref,
+        ]
+      );
+    }
+
+    await tx.execute('UPDATE mm_material_documents SET cancelled_by = ? WHERE id = ?', [
+      revDocId,
+      doc.id,
+    ]);
+
+    return getMaterialDocumentById(tx, revDocId);
+  });
+}
+
+export async function getStockOverview(db) {
+  const materials = await db.queryAll('SELECT * FROM mm_materials ORDER BY code ASC');
+  const stockRows = await db.queryAll(
+    'SELECT material_id, storage_location, quantity FROM mm_stock ORDER BY storage_location ASC'
+  );
+  const byMat = new Map();
+  for (const r of stockRows) {
+    if (!byMat.has(r.material_id)) byMat.set(r.material_id, []);
+    byMat.get(r.material_id).push({
+      storage_location: r.storage_location,
+      quantity: toNumber(r.quantity, 0),
+    });
+  }
+
+  return materials.map((m) => {
+    const locations = byMat.get(m.id) || [];
+    const totalQty =
+      locations.length > 0
+        ? round2(locations.reduce((s, l) => s + l.quantity, 0))
+        : toNumber(m.stock_qty, 0);
+    const mapPrice = round2(toNumber(m.unit_price, 0));
+    return {
+      material_id: m.id,
+      code: m.code,
+      name: m.name,
+      unit: m.unit || 'ADET',
+      map: mapPrice,
+      total_qty: totalQty,
+      total_value: round2(totalQty * mapPrice),
+      locations,
+    };
+  });
+}
