@@ -61,7 +61,7 @@ Instead of manually maintaining a monolithic setup for every deployment, you con
 - **PWA & LAN ready:** Exported ERPs expose `/manifest.webmanifest`, `/app-icon.svg`, and `/sw.js` for standalone desktop installation via Edge/Chrome, and detect/display office LAN URLs on startup and in `SU01`.
 - **Security controls:** Salted `scrypt` password hashes, forced first-login password change (disabled in sandbox), 5-attempt lockout (`423`), per-IP rate limiting (`429`), strict module-role authorization (`VIEWER` is read-only), HS256 algorithm verification, security headers/CSP, same-origin CORS default (`ALLOWED_ORIGINS` opt-in), SSRF and DNS checks on integrator webhooks, loopback-only guard on local folder installs, field-level change documents, and structured JSON request logs (`X-Request-Id`).
 - **API documentation:** OpenAPI 3.1 specification served at `GET /api/openapi.json` inside every generated ERP.
-- **Bilingual UI:** Full Turkish and English support across the configurator, live preview, setup guides (`KURULUM.html`), startup launchers, and generated ERP.
+- **Bilingual UI:** Full Turkish and English support across the configurator, live preview, setup guides (`SETUP.html`), startup launchers, and generated ERP.
 
 ## Requirements
 
@@ -76,9 +76,9 @@ npm run build
 npm start
 ```
 
-Open `http://localhost:3001` in your browser. On Windows, you can also double-click `SAPForge-Baslat.bat` after building.
+Open `http://localhost:3001` in your browser. On Windows, you can also double-click `start-sapforge.bat` after building.
 
-For exported `.zip` packages on Windows, extract the archive to a folder first, then double-click `ERP-Masaustu-Baslat.vbs` (silent background server + app window) or `baslat.bat` (console log mode).
+For exported `.zip` packages on Windows, extract the archive to a folder first, then double-click `start-desktop.vbs` (silent background server + app window) or `start.bat` (console log mode).
 
 ## Development & Verification
 
@@ -106,7 +106,7 @@ npm run ci                  # format:check + lint + typecheck + build + test
 ├── scripts/                # End-to-end smoke test script
 ├── assets/screenshots/     # Application screenshots
 ├── Dockerfile              # Multi-stage production container build
-└── SAPForge-Baslat.bat     # Windows launcher for the portal
+└── start-sapforge.bat     # Windows launcher for the portal
 ```
 
 ## License

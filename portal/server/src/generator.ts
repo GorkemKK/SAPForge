@@ -48,12 +48,12 @@ function generateWindowsBat(config: SapForgeConfig): string {
 
   const t = isEn
     ? {
-        missingServer1: '[ERROR] server.mjs was not found next to baslat.bat.',
+        missingServer1: '[ERROR] server.mjs was not found next to start.bat.',
         missingServer2:
           'You likely opened this script directly inside WinRAR / Windows ZIP preview.',
         missingServer3:
           'Please EXTRACT the archive to a regular folder first (Right Click -> Extract All),',
-        missingServer4: 'then run baslat.bat or ERP-Masaustu-Baslat.vbs from the extracted folder.',
+        missingServer4: 'then run start.bat or start-desktop.vbs from the extracted folder.',
         missingNode:
           '[ERROR] Node.js was not found. Please install Node.js v22.5+: https://nodejs.org',
         step1: '[1/2] Checking runtime environment...',
@@ -72,13 +72,13 @@ function generateWindowsBat(config: SapForgeConfig): string {
         sqliteFallback: '[Info] Starting in built-in SQLite mode (DB_TYPE=sqlite)...',
       }
     : {
-        missingServer1: '[HATA] baslat.bat yaninda server.mjs bulunamadi.',
+        missingServer1: '[HATA] start.bat yaninda server.mjs bulunamadi.',
         missingServer2:
           'Buyuk olasilikla dosyayi WinRAR veya Windows ZIP onizlemesi icinden dogrudan calistirdiniz.',
         missingServer3:
           'Lutfen arsivi once bir klasore CIKARTIN (Sag Tik -> Klasore Cikart / Tumunu Ayikla),',
         missingServer4:
-          'ardindan cikardiginiz klasorden baslat.bat veya ERP-Masaustu-Baslat.vbs dosyasini acin.',
+          'ardindan cikardiginiz klasorden start.bat veya start-desktop.vbs dosyasini acin.',
         missingNode: '[HATA] Node.js bulunamadi. Lutfen Node.js v22.5+ kurun: https://nodejs.org',
         step1: '[1/2] Calisma ortami kontrol ediliyor...',
         envFail: '[HATA] Ortam kontrolu basarisiz oldu. Yukaridaki mesajlari inceleyin.',
@@ -252,8 +252,8 @@ function generateDesktopVbs(config: SapForgeConfig): Buffer {
   const appTitle = escapeVbsString(config.deployment.appTitle);
 
   const missingServerMsg = isEn
-    ? 'server.mjs was not found. Please extract the ZIP / WinRAR archive to a regular folder first (Right Click -> Extract All), then run ERP-Masaustu-Baslat.vbs again.'
-    : 'server.mjs bulunamadı. Lütfen ZIP / WinRAR arşivini önce bir klasöre çıkartın (Sağ Tık -> Klasöre Çıkart / Tümünü Ayıkla), ardından ERP-Masaustu-Baslat.vbs dosyasını tekrar çalıştırın.';
+    ? 'server.mjs was not found. Please extract the ZIP / WinRAR archive to a regular folder first (Right Click -> Extract All), then run start-desktop.vbs again.'
+    : 'server.mjs bulunamadı. Lütfen ZIP / WinRAR arşivini önce bir klasöre çıkartın (Sağ Tık -> Klasöre Çıkart / Tümünü Ayıkla), ardından start-desktop.vbs dosyasını tekrar çalıştırın.';
 
   const missingNodeMsg = isEn
     ? 'Node.js was not found on this computer. Please install Node.js v22.5+ from https://nodejs.org'
@@ -268,8 +268,8 @@ function generateDesktopVbs(config: SapForgeConfig): Buffer {
     : 'Docker Desktop indirme sayfasını tarayıcıda açmak ister misiniz?';
 
   const dockerFailMsg = isEn
-    ? 'Docker Compose failed to start. Try running baslat.bat to view detailed logs.'
-    : 'Docker Compose başlatılamadı. Ayrıntılı kayıtları görmek için baslat.bat dosyasını çalıştırın.';
+    ? 'Docker Compose failed to start. Try running start.bat to view detailed logs.'
+    : 'Docker Compose başlatılamadı. Ayrıntılı kayıtları görmek için start.bat dosyasını çalıştırın.';
 
   const commonOpenAppSub = [
     'Sub OpenDesktopWindow(url)',
@@ -491,10 +491,10 @@ export async function buildGeneratedFiles(config: SapForgeConfig): Promise<Gener
     { name: 'erp.config.json', content: JSON.stringify(config, null, 2) + '\n' },
     { name: 'db/schema.sql', content: schemaSql },
     { name: 'package.json', content: generatePackageJson(config) },
-    { name: 'baslat.bat', content: generateWindowsBat(config) },
-    { name: 'ERP-Masaustu-Baslat.vbs', content: generateDesktopVbs(config) },
+    { name: 'start.bat', content: generateWindowsBat(config) },
+    { name: 'start-desktop.vbs', content: generateDesktopVbs(config) },
     { name: 'start.sh', content: generateStartSh(config), mode: 0o755 },
-    { name: 'KURULUM.html', content: generateGuideHtml(config, activeTables) },
+    { name: 'SETUP.html', content: generateGuideHtml(config, activeTables) },
     { name: 'README.md', content: generateZipReadme(config, activeTables) },
   ];
 

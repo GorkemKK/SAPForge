@@ -110,10 +110,10 @@ describe('generator & single-source schema', () => {
       const files = await buildGeneratedFiles(cfg);
       const names = files.map((f) => f.name);
       expect(names).toContain('db/schema.sql');
-      expect(names).toContain('KURULUM.html');
+      expect(names).toContain('SETUP.html');
       expect(names).toContain('README.md');
-      expect(names).toContain('baslat.bat');
-      expect(names).toContain('ERP-Masaustu-Baslat.vbs');
+      expect(names).toContain('start.bat');
+      expect(names).toContain('start-desktop.vbs');
       expect(names).toContain('start.sh');
       if (dbType === 'postgres') {
         expect(names).toContain('docker-compose.yml');
@@ -129,7 +129,7 @@ describe('generator & single-source schema', () => {
   });
 });
 
-describe('KURULUM.html offline guide', () => {
+describe('SETUP.html offline guide', () => {
   it('contains zero external CDN script or link tags and documents v1.3 features', async () => {
     const cfg = structuredClone(SECTOR_PRESETS[0].config);
     const tables = await getActiveTableList(cfg);

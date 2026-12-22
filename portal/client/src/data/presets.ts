@@ -614,13 +614,13 @@ export function computeEstimatedFileTree(
     `├── check-env.mjs            ${labels.checkEnv}`,
     `├── erp.config.json          ${labels.config}`,
     '├── package.json',
-    `├── KURULUM.html             ${labels.guide}`,
+    `├── SETUP.html               ${labels.guide}`,
     '├── README.md',
   ];
 
   if (config.deployment.targetOs === 'windows' || config.deployment.targetOs === 'both') {
-    files.push(`├── ERP-Masaustu-Baslat.vbs  ${labels.vbs}`);
-    files.push(`├── baslat.bat               ${labels.bat}`);
+    files.push(`├── start-desktop.vbs        ${labels.vbs}`);
+    files.push(`├── start.bat                ${labels.bat}`);
   }
   if (config.deployment.targetOs === 'unix' || config.deployment.targetOs === 'both') {
     files.push(`├── start.sh                 ${labels.sh}`);

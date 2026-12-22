@@ -158,7 +158,7 @@ export function getActiveTcodes(modules: ModuleId[]): string[] {
 export function computeSummary(config: SapForgeConfig, tableCount: number): ValidationSummary {
   const tcodes = getActiveTcodes(config.modules);
   // Base server files + built SPA assets + generated configs
-  // (erp.config.json, schema.sql, package.json, KURULUM.html, README.md, baslat.bat, ERP-Masaustu-Baslat.vbs, start.sh)
+  // (erp.config.json, schema.sql, package.json, SETUP.html, README.md, start.bat, start-desktop.vbs, start.sh)
   // + Docker files when postgres (docker-compose.yml, Dockerfile, .env.example, .dockerignore)
   const extraDockerFiles = config.deployment.dbType === 'postgres' ? 4 : 0;
   const estimatedFiles = 27 + extraDockerFiles;

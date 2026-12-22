@@ -147,7 +147,7 @@ export function StepSummary({
       const guide = await fetchGuideHtml(config);
       triggerTextDownload(
         guide.html,
-        `KURULUM-${config.company.slug || 'sapforge'}.html`,
+        `SETUP-${config.company.slug || 'sapforge'}.html`,
         'text/html;charset=utf-8'
       );
       onNotify('success', t.toasts.guideSuccessTitle, t.toasts.guideSuccessDesc);

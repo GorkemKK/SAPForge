@@ -219,11 +219,11 @@ export function generateGuideHtml(config: SapForgeConfig, activeTables: string[]
   const winExtractWarning = isEn
     ? `<div class="alert-danger">
         <strong>Important — Step 1: Extract the ZIP / WinRAR Archive First</strong>
-        <p>Do <strong>not</strong> double-click <code>baslat.bat</code> or <code>ERP-Masaustu-Baslat.vbs</code> directly inside WinRAR or Windows ZIP preview. First right-click the archive and choose <em>Extract All</em> / <em>Extract to Folder</em>. Running scripts inside an archive runs from a temporary folder without <code>server.mjs</code> and will fail.</p>
+        <p>Do <strong>not</strong> double-click <code>start.bat</code> or <code>start-desktop.vbs</code> directly inside WinRAR or Windows ZIP preview. First right-click the archive and choose <em>Extract All</em> / <em>Extract to Folder</em>. Running scripts inside an archive runs from a temporary folder without <code>server.mjs</code> and will fail.</p>
       </div>`
     : `<div class="alert-danger">
         <strong>Önemli — Adım 1: WinRAR / ZIP Arşivini Klasöre Çıkartın</strong>
-        <p><code>baslat.bat</code> veya <code>ERP-Masaustu-Baslat.vbs</code> dosyasını WinRAR ya da Windows ZIP önizlemesi içinden <strong>doğrudan çalıştırmayın</strong>. Önce arşive sağ tıklayıp <em>Klasöre Çıkart / Tümünü Ayıkla</em> seçeneğiyle kalıcı bir klasöre çıkarın; aksi halde arşiv içinden çalışan betik <code>server.mjs</code> dosyasını bulamaz.</p>
+        <p><code>start.bat</code> veya <code>start-desktop.vbs</code> dosyasını WinRAR ya da Windows ZIP önizlemesi içinden <strong>doğrudan çalıştırmayın</strong>. Önce arşive sağ tıklayıp <em>Klasöre Çıkart / Tümünü Ayıkla</em> seçeneğiyle kalıcı bir klasöre çıkarın; aksi halde arşiv içinden çalışan betik <code>server.mjs</code> dosyasını bulamaz.</p>
       </div>`;
 
   const sqliteWindowsSteps = `
@@ -237,16 +237,16 @@ export function generateGuideHtml(config: SapForgeConfig, activeTables: string[]
       }</p>
     </div>
     <div class="step"><span class="step-num">1</span><div>
-      <h3>${isEn ? 'Double-Click ERP-Masaustu-Baslat.vbs (Recommended)' : 'ERP-Masaustu-Baslat.vbs Dosyasına Çift Tıklayın (Önerilen)'}</h3>
+      <h3>${isEn ? 'Double-Click start-desktop.vbs (Recommended)' : 'start-desktop.vbs Dosyasına Çift Tıklayın (Önerilen)'}</h3>
       <p>${
         isEn
-          ? `Inside the extracted folder, double-click <code>ERP-Masaustu-Baslat.vbs</code>. It starts the ERP server silently (no black CMD window) and opens <code>http://localhost:${port}</code> in a clean desktop window.`
-          : `Çıkarttığınız klasörde <code>ERP-Masaustu-Baslat.vbs</code> dosyasına çift tıklayın. Siyah komut penceresi açmadan arka planda sunucuyu başlatır ve <code>http://localhost:${port}</code> adresini temiz bir masaüstü penceresinde açar.`
+          ? `Inside the extracted folder, double-click <code>start-desktop.vbs</code>. It starts the ERP server silently (no black CMD window) and opens <code>http://localhost:${port}</code> in a clean desktop window.`
+          : `Çıkarttığınız klasörde <code>start-desktop.vbs</code> dosyasına çift tıklayın. Siyah komut penceresi açmadan arka planda sunucuyu başlatır ve <code>http://localhost:${port}</code> adresini temiz bir masaüstü penceresinde açar.`
       }</p>
       <p class="muted">${
         isEn
-          ? 'Prefer to see live startup logs? Double-click <code>baslat.bat</code> instead.'
-          : 'Canlı başlangıç kayıtlarını görmek isterseniz bunun yerine <code>baslat.bat</code> dosyasına çift tıklayabilirsiniz.'
+          ? 'Prefer to see live startup logs? Double-click <code>start.bat</code> instead.'
+          : 'Canlı başlangıç kayıtlarını görmek isterseniz bunun yerine <code>start.bat</code> dosyasına çift tıklayabilirsiniz.'
       }</p>
     </div></div>
     <div class="step"><span class="step-num">2</span><div>
@@ -306,8 +306,8 @@ export function generateGuideHtml(config: SapForgeConfig, activeTables: string[]
       <strong>${isEn ? 'No Docker? You Can Still Start in 1 Click!' : 'Docker Yok mu? Yine de Tek Tıkla Başlatabilirsiniz!'}</strong>
       <p>${
         isEn
-          ? 'This package is configured for PostgreSQL + Docker (<strong>Advanced / IT Team Setup</strong>). If Docker Desktop is not installed on this PC, simply double-click <code>ERP-Masaustu-Baslat.vbs</code> or <code>baslat.bat</code> — it automatically offers 1-click startup using built-in SQLite.'
-          : 'Bu paket PostgreSQL + Docker (<strong>İleri Düzey / BT Ekibi Kurulumu</strong>) için yapılandırılmıştır. Bilgisayarınızda Docker Desktop kurulu değilse <code>ERP-Masaustu-Baslat.vbs</code> veya <code>baslat.bat</code> dosyasına çift tıkladığınızda tek tıkla dahili SQLite ile açma seçeneği otomatik sunulur.'
+          ? 'This package is configured for PostgreSQL + Docker (<strong>Advanced / IT Team Setup</strong>). If Docker Desktop is not installed on this PC, simply double-click <code>start-desktop.vbs</code> or <code>start.bat</code> — it automatically offers 1-click startup using built-in SQLite.'
+          : 'Bu paket PostgreSQL + Docker (<strong>İleri Düzey / BT Ekibi Kurulumu</strong>) için yapılandırılmıştır. Bilgisayarınızda Docker Desktop kurulu değilse <code>start-desktop.vbs</code> veya <code>start.bat</code> dosyasına çift tıkladığınızda tek tıkla dahili SQLite ile açma seçeneği otomatik sunulur.'
       }</p>
     </div>
     <div class="step"><span class="step-num">1</span><div>
@@ -319,7 +319,7 @@ export function generateGuideHtml(config: SapForgeConfig, activeTables: string[]
       }</p>
     </div></div>
     <div class="step"><span class="step-num">2</span><div>
-      <h3>${isEn ? 'Double-Click ERP-Masaustu-Baslat.vbs or baslat.bat' : 'ERP-Masaustu-Baslat.vbs veya baslat.bat Dosyasına Çift Tıklayın'}</h3>
+      <h3>${isEn ? 'Double-Click start-desktop.vbs or start.bat' : 'start-desktop.vbs veya start.bat Dosyasına Çift Tıklayın'}</h3>
       <p>${
         isEn
           ? `The launcher automatically runs <code>docker compose up -d --build</code> inside the extracted folder, applies <code>db/schema.sql</code>, and opens <code>http://localhost:${port}</code> in a desktop window. Zero PowerShell commands needed!`
@@ -846,7 +846,7 @@ export function generateGuideHtml(config: SapForgeConfig, activeTables: string[]
       <h2>${isEn ? 'Troubleshooting (FAQ)' : 'Sorun Giderme (SSS)'}</h2>
       <div class="faq-item">
         <button type="button" class="faq-q" onclick="toggleFaq(this)">
-          <span>${isEn ? `Why does baslat.bat or ERP-Masaustu-Baslat.vbs say server.mjs is missing?` : `baslat.bat veya ERP-Masaustu-Baslat.vbs "server.mjs bulunamadı" diyor.`}</span>
+          <span>${isEn ? `Why does start.bat or start-desktop.vbs say server.mjs is missing?` : `start.bat veya start-desktop.vbs "server.mjs bulunamadı" diyor.`}</span>
           <span class="faq-icon">+</span>
         </button>
         <div class="faq-a">${
@@ -996,11 +996,11 @@ export function generateZipReadme(config: SapForgeConfig, activeTables: string[]
     const startSection = isPostgres
       ? `### Advanced / IT Team Setup (PostgreSQL + Docker Desktop)
 
-> **No Docker installed?** Double-clicking \`ERP-Masaustu-Baslat.vbs\` or \`baslat.bat\` automatically offers **1-click startup with built-in SQLite** — no commands required.
+> **No Docker installed?** Double-clicking \`start-desktop.vbs\` or \`start.bat\` automatically offers **1-click startup with built-in SQLite** — no commands required.
 
 1. Extract this ZIP / WinRAR archive to a regular folder.
 2. Install & start [Docker Desktop](https://www.docker.com/products/docker-desktop/).
-3. Double-click \`ERP-Masaustu-Baslat.vbs\` (or \`baslat.bat\`) — Docker Compose runs automatically from this folder.
+3. Double-click \`start-desktop.vbs\` (or \`start.bat\`) — Docker Compose runs automatically from this folder.
 
 <details>
 <summary>Developer / Manual Terminal Commands (Optional)</summary>
@@ -1024,8 +1024,8 @@ node server.mjs
       : `### Zero-Setup Start (One Double-Click)
 
 1. Extract this ZIP / WinRAR archive to a regular folder.
-2. **Windows (Recommended):** Double-click \`ERP-Masaustu-Baslat.vbs\` (silent desktop window, no CMD popup).
-   - Console log mode: double-click \`baslat.bat\`.
+2. **Windows (Recommended):** Double-click \`start-desktop.vbs\` (silent desktop window, no CMD popup).
+   - Console log mode: double-click \`start.bat\`.
 3. **macOS / Linux:** \`chmod +x start.sh && ./start.sh\`
 
 > SQLite mode uses Node.js built-in \`node:sqlite\` — **no \`npm install\` or terminal commands required.** If Node.js is not installed on a fresh PC, install LTS from [nodejs.org](https://nodejs.org/).`;
@@ -1034,7 +1034,7 @@ node server.mjs
 
 Custom SAP Fiori-style ERP system generated for **${config.company.name}** (Company Code: \`${config.company.companyCode}\`).
 
-> **Important (Windows):** Always extract this ZIP / WinRAR archive to a regular folder before running \`ERP-Masaustu-Baslat.vbs\` or \`baslat.bat\`.
+> **Important (Windows):** Always extract this ZIP / WinRAR archive to a regular folder before running \`start-desktop.vbs\` or \`start.bat\`.
 
 ## Quick Summary
 
@@ -1055,7 +1055,7 @@ Custom SAP Fiori-style ERP system generated for **${config.company.name}** (Comp
 ${startSection}
 
 Open **http://localhost:${config.deployment.port}** once running.
-For the full offline interactive guide, open **\`KURULUM.html\`** in your browser.
+For the full offline interactive guide, open **\`SETUP.html\`** in your browser.
 
 > **Standalone Desktop App (PWA):** Once open in Chrome or Edge, click **"Install App"** in the top bar (or the browser address-bar install icon) to run it as a dedicated desktop window with zero Electron bloat.
 
@@ -1091,11 +1091,11 @@ Please change all initial passwords after first sign-in (enforced automatically 
   const startSection = isPostgres
     ? `### İleri Düzey / BT Ekibi Kurulumu (PostgreSQL + Docker Desktop)
 
-> **Docker kurulu değil mi?** \`ERP-Masaustu-Baslat.vbs\` veya \`baslat.bat\` dosyasına çift tıkladığınızda sistem otomatik olarak **tek tıkla dahili SQLite ile açma** seçeneği sunar — komut yazmanız gerekmez.
+> **Docker kurulu değil mi?** \`start-desktop.vbs\` veya \`start.bat\` dosyasına çift tıkladığınızda sistem otomatik olarak **tek tıkla dahili SQLite ile açma** seçeneği sunar — komut yazmanız gerekmez.
 
 1. ZIP / WinRAR arşivini kalıcı bir klasöre çıkartın.
 2. [Docker Desktop](https://www.docker.com/products/docker-desktop/) uygulamasını kurun ve başlatın.
-3. \`ERP-Masaustu-Baslat.vbs\` (veya \`baslat.bat\`) dosyasına çift tıklayın — Docker Compose bu klasör içinde otomatik çalışır.
+3. \`start-desktop.vbs\` (veya \`start.bat\`) dosyasına çift tıklayın — Docker Compose bu klasör içinde otomatik çalışır.
 
 <details>
 <summary>Geliştirici / Manuel Terminal Komutları (İsteğe Bağlı)</summary>
@@ -1119,8 +1119,8 @@ node server.mjs
     : `### Sıfır Kurulum Başlatma (Tek Tıkla)
 
 1. ZIP / WinRAR arşivini kalıcı bir klasöre çıkartın.
-2. **Windows (Önerilen):** \`ERP-Masaustu-Baslat.vbs\` dosyasına çift tıklayın (siyah CMD penceresi olmadan temiz masaüstü penceresi).
-   - Konsol kayıt modu: \`baslat.bat\` dosyasına çift tıklayın.
+2. **Windows (Önerilen):** \`start-desktop.vbs\` dosyasına çift tıklayın (siyah CMD penceresi olmadan temiz masaüstü penceresi).
+   - Konsol kayıt modu: \`start.bat\` dosyasına çift tıklayın.
 3. **macOS / Linux:** \`chmod +x start.sh && ./start.sh\`
 
 > SQLite modu Node.js dahili \`node:sqlite\` motorunu kullanır — **\`npm install\` veya terminal komutu gerekmez.** Yeni bir bilgisayarda Node.js yüklü değilse [nodejs.org](https://nodejs.org/) adresinden LTS sürümünü kurun.`;
@@ -1129,7 +1129,7 @@ node server.mjs
 
 **${config.company.name}** (Şirket Kodu: \`${config.company.companyCode}\`) için özel olarak üretilmiş SAP Fiori tarzı ERP sistemi.
 
-> **Önemli (Windows):** \`ERP-Masaustu-Baslat.vbs\` veya \`baslat.bat\` dosyasını çalıştırmadan önce ZIP / WinRAR arşivini mutlaka bir klasöre çıkartın (Sağ Tık → Klasöre Çıkart / Tümünü Ayıkla).
+> **Önemli (Windows):** \`start-desktop.vbs\` veya \`start.bat\` dosyasını çalıştırmadan önce ZIP / WinRAR arşivini mutlaka bir klasöre çıkartın (Sağ Tık → Klasöre Çıkart / Tümünü Ayıkla).
 
 ## Hızlı Bilgiler
 
@@ -1150,7 +1150,7 @@ node server.mjs
 ${startSection}
 
 Uygulama başladıktan sonra tarayıcınızda **http://localhost:${config.deployment.port}** adresini açın.
-Ayrıntılı, etkileşimli ve çevrimdışı kurulum rehberi için klasördeki **\`KURULUM.html\`** dosyasını tarayıcıda açabilirsiniz.
+Ayrıntılı, etkileşimli ve çevrimdışı kurulum rehberi için klasördeki **\`SETUP.html\`** dosyasını tarayıcıda açabilirsiniz.
 
 > **Bağımsız Masaüstü Uygulaması (PWA):** Chrome veya Edge’de açıldığında üst çubuktaki **"Uygulamayı Kur"** butonuna (veya adres çubuğundaki yükleme simgesine) tıklayarak Electron gerektirmeden ayrı bir masaüstü penceresi olarak sabitleyebilirsiniz.
 
