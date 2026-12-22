@@ -2,6 +2,41 @@
 
 [English](#english) | [Türkçe](#türkçe)
 
+### Screenshots / Ekran Görüntüleri
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="assets/screenshots/portal-configurator.png" alt="SAPForge Portal Configurator" />
+      <br /><sub>Configurator &amp; Live Preview / Yapılandırıcı ve Canlı Önizleme</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="assets/screenshots/portal-sql-schema.png" alt="Live SQL Schema Inspector" />
+      <br /><sub>Single-Source SQL Schema / Tek Kaynak SQL Şeması</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="assets/screenshots/erp-launchpad.png" alt="ERP Launchpad" />
+      <br /><sub>ERP Launchpad (Sandbox) / ERP Ana Ekranı</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="assets/screenshots/erp-fi-ledger.png" alt="FI Double-Entry Journal Entry" />
+      <br /><sub>FI Ledger &amp; Charts (<code>FB50</code>) / Çift Taraflı Muhasebe ve Grafikler</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="assets/screenshots/erp-mm-stock.png" alt="MM Stock Overview" />
+      <br /><sub>Stock Overview (<code>MMBE</code>) / Depo Bazlı Stok Görünümü</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="assets/screenshots/erp-sd-invoices.png" alt="SD Billing Documents & e-Invoice" />
+      <br /><sub>Billing &amp; e-Fatura (<code>VF01</code> / <code>VF11</code>) / Fatura ve e-Fatura</sub>
+    </td>
+  </tr>
+</table>
+
 ---
 
 ## English
@@ -9,20 +44,6 @@
 SAPForge is a web-based ERP configurator that builds and packages a standalone, modular ERP web application (inspired by SAP workflows and transaction codes) tailored to a company's selected modules, currency, VAT rate, custom fields, and initial user roles.
 
 Instead of manually maintaining a monolithic setup for every deployment, you configure the parameters in the browser, preview the interface and generated SQL schema live, test an isolated instance in the built-in sandbox, and export either a local installation or a portable `.zip` archive.
-
-### Screenshots
-
-**Portal Configurator & Live Preview**
-![SAPForge Portal Configurator](assets/screenshots/portal-configurator.png)
-
-**ERP Launchpad (Sandbox Session)**
-![ERP Launchpad](assets/screenshots/erp-launchpad.png)
-
-**FI Double-Entry Journal Entry (`FB50`) & Charts**
-![FI Double-Entry Journal Entry](assets/screenshots/erp-fi-ledger.png)
-
-**MM Stock Overview (`MMBE`)**
-![MM Stock Overview](assets/screenshots/erp-mm-stock.png)
 
 ### Scope and Limitations
 
@@ -105,20 +126,6 @@ MIT — see [LICENSE](LICENSE).
 SAPForge; bir şirketin seçtiği modüllere, para birimine, KDV oranına, özel alanlara ve kullanıcı rollerine göre özelleştirilmiş, bağımsız ve modüler bir ERP uygulaması (SAP iş akışları ve işlem kodları mantığında) üreten web tabanlı bir yapılandırma aracıdır.
 
 Her kurulum için ayrı kod tabanı düzenlemek yerine parametreleri tarayıcıdan girer, arayüzü ve üretilecek SQL şemasını canlı inceler, yerleşik sandbox ortamında gerçek uygulamayı test eder ve çıktıyı yerel klasöre kurabilir veya taşınabilir `.zip` paketi olarak indirebilirsiniz.
-
-### Ekran Görüntüleri
-
-**Portal Yapılandırıcı ve Canlı Önizleme**
-![SAPForge Portal Yapılandırıcı](assets/screenshots/portal-configurator.png)
-
-**ERP Launchpad (Sandbox Oturumu)**
-![ERP Launchpad](assets/screenshots/erp-launchpad.png)
-
-**FI Çift Taraflı Yevmiye Kaydı (`FB50`) ve Grafikler**
-![FI Yevmiye Kaydı](assets/screenshots/erp-fi-ledger.png)
-
-**MM Stok Genel Görünümü (`MMBE`)**
-![MM Stok Genel Görünümü](assets/screenshots/erp-mm-stock.png)
 
 ### Kapsam ve Sınırlar
 
