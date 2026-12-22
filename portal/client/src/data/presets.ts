@@ -1,10 +1,4 @@
-import type {
-  CurrencyCode,
-  ModuleId,
-  PresetItem,
-  SapForgeConfig,
-  UserRole,
-} from '../types';
+import type { CurrencyCode, ModuleId, PresetItem, SapForgeConfig, UserRole } from '../types';
 
 export interface TCodeMeta {
   code: string;
