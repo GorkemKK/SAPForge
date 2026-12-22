@@ -1,7 +1,5 @@
 # SAPForge
 
-**English** | [Türkçe](README.tr.md)
-
 SAPForge is a web-based ERP configurator that builds and packages a standalone, modular ERP web application (inspired by SAP workflows and transaction codes) tailored to a company's selected modules, currency, VAT rate, custom fields, and initial user roles.
 
 Instead of manually maintaining a monolithic setup for every deployment, you configure the parameters in the browser, preview the interface and generated SQL schema live, test an isolated instance in the built-in sandbox, and export either a local installation or a portable `.zip` archive.
