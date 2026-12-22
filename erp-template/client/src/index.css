@@ -1,0 +1,288 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: 'Plus Jakarta Sans', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+:root {
+  --sap-brand: #1e3a2f;
+  --sap-brand-fill: var(--sap-brand);
+  --sap-brand-text: color-mix(in srgb, var(--sap-brand) 90%, #191816);
+  --sap-brand-hover: color-mix(in srgb, var(--sap-brand) 86%, #000000);
+  --sap-brand-active: color-mix(in srgb, var(--sap-brand) 74%, #000000);
+  --sap-brand-soft: color-mix(in srgb, var(--sap-brand) 8%, transparent);
+  --sap-brand-soft-strong: color-mix(in srgb, var(--sap-brand) 14%, transparent);
+  --sap-brand-border: color-mix(in srgb, var(--sap-brand) 26%, transparent);
+  --sap-brand-panel-start: color-mix(in srgb, var(--sap-brand) 90%, #131a18);
+  --sap-brand-panel-end: color-mix(in srgb, var(--sap-brand) 52%, #131a18);
+
+  /* Warm Archival Paper Canvas (Light Default) */
+  --sap-bg: #f6f4ef;
+  --sap-surface: #ffffff;
+  --sap-surface-2: #efece5;
+  --sap-surface-3: #e6e1d7;
+  --sap-shell-bg: #ffffff;
+  --sap-sidebar-bg: #f6f4ef;
+  --sap-border: #e5e1d8;
+  --sap-border-strong: #d4cec2;
+  --sap-input-bg: #faf9f6;
+  --sap-text: #191816;
+  --sap-text-muted: #5e5b54;
+  --sap-text-subtle: #858178;
+
+  /* Editorial Semantic Tones */
+  --sap-positive: #2f6f4e;
+  --sap-positive-bg: #edf5f0;
+  --sap-positive-border: rgba(47, 111, 78, 0.22);
+  --sap-critical: #a15c1c;
+  --sap-critical-bg: #fbf3e8;
+  --sap-critical-border: rgba(161, 92, 28, 0.24);
+  --sap-negative: #b53d35;
+  --sap-negative-bg: #fceeeb;
+  --sap-negative-border: rgba(181, 61, 53, 0.22);
+  --sap-info: #1b4965;
+  --sap-info-bg: #ecf2f6;
+  --sap-info-border: rgba(27, 73, 101, 0.22);
+
+  /* Editorial Chart Palette */
+  --chart-primary: #252f2b;
+  --chart-secondary: #8b7b6b;
+  --chart-peak: #d98245;
+
+  /* Whisper-soft Elevation */
+  --sap-shadow-card: 0 1px 2px rgba(24, 23, 21, 0.04);
+  --sap-shadow-tile: 0 1px 2px rgba(24, 23, 21, 0.04);
+  --sap-shadow-hover: 0 6px 18px rgba(24, 23, 21, 0.07);
+  --sap-shadow-shell: 0 1px 0 rgba(24, 23, 21, 0.03);
+  --sap-shadow-modal: 0 20px 50px rgba(24, 23, 21, 0.16), 0 0 0 1px rgba(24, 23, 21, 0.06);
+}
+
+.dark {
+  --sap-brand-fill: color-mix(in srgb, var(--sap-brand) 78%, #5fb588);
+  --sap-brand-text: color-mix(in srgb, var(--sap-brand) 38%, #f2f0eb);
+  --sap-brand-hover: color-mix(in srgb, var(--sap-brand-fill) 86%, #ffffff);
+  --sap-brand-active: color-mix(in srgb, var(--sap-brand-fill) 72%, #000000);
+  --sap-brand-soft: color-mix(in srgb, var(--sap-brand-text) 14%, transparent);
+  --sap-brand-soft-strong: color-mix(in srgb, var(--sap-brand-text) 22%, transparent);
+  --sap-brand-border: color-mix(in srgb, var(--sap-brand-text) 30%, transparent);
+  --sap-brand-panel-start: color-mix(in srgb, var(--sap-brand) 68%, #131a18);
+  --sap-brand-panel-end: #0f1614;
+
+  /* Deep Forest-Charcoal Evening Palette */
+  --sap-bg: #131a18;
+  --sap-surface: #1b2421;
+  --sap-surface-2: #222d29;
+  --sap-surface-3: #2b3733;
+  --sap-shell-bg: #17201d;
+  --sap-sidebar-bg: #131a18;
+  --sap-border: #2c3834;
+  --sap-border-strong: #3b4a45;
+  --sap-input-bg: #161e1c;
+  --sap-text: #f2f0eb;
+  --sap-text-muted: #9ba5a0;
+  --sap-text-subtle: #707b76;
+
+  --sap-positive: #5fb588;
+  --sap-positive-bg: rgba(95, 181, 136, 0.14);
+  --sap-positive-border: rgba(95, 181, 136, 0.28);
+  --sap-critical: #e09f5a;
+  --sap-critical-bg: rgba(224, 159, 90, 0.14);
+  --sap-critical-border: rgba(224, 159, 90, 0.28);
+  --sap-negative: #e07a6f;
+  --sap-negative-bg: rgba(224, 122, 111, 0.14);
+  --sap-negative-border: rgba(224, 122, 111, 0.28);
+  --sap-info: #7ab3d4;
+  --sap-info-bg: rgba(122, 179, 212, 0.14);
+  --sap-info-border: rgba(122, 179, 212, 0.28);
+
+  /* Editorial Chart Palette (Evening) */
+  --chart-primary: #dce4df;
+  --chart-secondary: #7e8a84;
+  --chart-peak: #e09155;
+
+  --sap-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.24);
+  --sap-shadow-tile: 0 1px 3px rgba(0, 0, 0, 0.24);
+  --sap-shadow-hover: 0 8px 22px rgba(0, 0, 0, 0.35);
+  --sap-shadow-shell: 0 1px 0 rgba(0, 0, 0, 0.25);
+  --sap-shadow-modal: 0 24px 60px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+  }
+
+  body {
+    font-family: 'Plus Jakarta Sans', 'Segoe UI', system-ui, sans-serif;
+    background-color: var(--sap-bg);
+    color: var(--sap-text);
+    font-size: 14px;
+    line-height: 1.48;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  code,
+  kbd,
+  pre,
+  .font-mono {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+  }
+}
+
+@layer components {
+  .fiori-card {
+    background-color: var(--sap-surface);
+    border: 1px solid var(--sap-border);
+    border-radius: 12px;
+    box-shadow: var(--sap-shadow-card);
+  }
+
+  .fiori-tile {
+    background-color: var(--sap-surface);
+    border: 1px solid var(--sap-border);
+    border-radius: 12px;
+    box-shadow: var(--sap-shadow-tile);
+    transition:
+      border-color 0.16s ease,
+      box-shadow 0.16s ease,
+      transform 0.16s ease;
+  }
+
+  .fiori-tile:hover {
+    border-color: var(--sap-brand-border);
+    box-shadow: var(--sap-shadow-hover);
+    transform: translateY(-1px);
+  }
+
+  .fiori-btn-primary {
+    background-color: var(--sap-brand-fill);
+    color: #ffffff;
+    border: 1px solid color-mix(in srgb, #000000 8%, transparent);
+    border-radius: 8px;
+    font-weight: 600;
+    transition:
+      background-color 0.15s ease,
+      opacity 0.15s ease,
+      transform 0.1s ease;
+  }
+
+  .fiori-btn-primary:hover:not(:disabled) {
+    background-color: var(--sap-brand-hover);
+  }
+
+  .fiori-btn-primary:active:not(:disabled) {
+    background-color: var(--sap-brand-active);
+    transform: translateY(0.5px);
+  }
+
+  .fiori-btn-primary:disabled {
+    opacity: 0.52;
+    cursor: not-allowed;
+  }
+
+  .fiori-btn-secondary {
+    background-color: var(--sap-surface);
+    color: var(--sap-text);
+    border: 1px solid var(--sap-border-strong);
+    border-radius: 8px;
+    font-weight: 500;
+    transition:
+      background-color 0.15s ease,
+      border-color 0.15s ease;
+  }
+
+  .fiori-btn-secondary:hover:not(:disabled) {
+    background-color: var(--sap-surface-2);
+    border-color: var(--sap-brand-border);
+  }
+
+  .fiori-input {
+    width: 100%;
+    background-color: var(--sap-input-bg);
+    color: var(--sap-text);
+    border: 1px solid var(--sap-border-strong);
+    border-radius: 8px;
+    padding: 0.5rem 0.75rem;
+    font-size: 0.875rem;
+    outline: none;
+    transition:
+      border-color 0.15s ease,
+      box-shadow 0.15s ease,
+      background-color 0.15s ease;
+  }
+
+  .fiori-input:focus {
+    background-color: var(--sap-surface);
+    border-color: var(--sap-brand-text);
+    box-shadow: 0 0 0 3px var(--sap-brand-soft);
+  }
+
+  .fiori-input::placeholder {
+    color: var(--sap-text-subtle);
+  }
+
+  .fiori-label {
+    display: block;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--sap-text-muted);
+    margin-bottom: 0.3rem;
+  }
+}
+
+/* Scrollbar subtle styling */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--sap-border-strong);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--sap-text-subtle);
+}
+
+/* Printable Invoice Modal support */
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+  #printable-invoice,
+  #printable-invoice * {
+    visibility: visible !important;
+  }
+  #printable-invoice {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 24px !important;
+    background: #ffffff !important;
+    color: #111827 !important;
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    z-index: 999999 !important;
+    overflow: visible !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+}
