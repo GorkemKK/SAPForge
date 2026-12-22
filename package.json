@@ -15,7 +15,7 @@
     "format:check": "prettier --check .",
     "test": "npm --prefix erp-template/server test && npm --prefix portal/server test && npm --prefix portal/client test",
     "smoke": "node scripts/smoke-e2e.mjs",
-    "ci": "npm run format:check && npm run lint && npm run typecheck && npm run test && npm run build",
+    "ci": "npm run format:check && npm run lint && npm run typecheck && npm run build && npm run test",
     "start": "npm --prefix portal/server run start",
     "start:portal": "npm --prefix portal/server run start",
     "start:erp": "node erp-template/server/server.mjs",

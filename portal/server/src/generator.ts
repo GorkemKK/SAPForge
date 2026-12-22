@@ -589,6 +589,21 @@ export function validateInstallTargetDir(targetDir: string): string {
     throw err;
   }
 
+  if (
+    /^[a-z]:[\\/]*$/i.test(trimmedTarget) ||
+    /^[a-z]:[\\/](windows|program files|program files \(x86\)|programdata)([\\/]|$)/i.test(
+      trimmedTarget
+    )
+  ) {
+    const err = new Error('Sistem dizinlerine veya kök dizine kurulum yapılamaz.') as Error & {
+      status?: number;
+      code?: string;
+    };
+    err.status = 400;
+    err.code = 'INVALID_TARGET_DIR';
+    throw err;
+  }
+
   const resolvedTarget = path.resolve(trimmedTarget);
   const parsedRoot = path.parse(resolvedTarget).root;
   if (resolvedTarget === parsedRoot) {
@@ -641,6 +656,7 @@ export async function installErpToDirectory(
   config: SapForgeConfig,
   targetDir: string
 ): Promise<{ installedPath: string; port: number; appTitle: string; fileCount: number }> {
+  const resolvedTarget = validateInstallTargetDir(targetDir);
   if (!isErpBuilt()) {
     const err = new Error(
       'ERP istemci derlemesi bulunamadı (erp-template/server/public/index.html eksik). Lütfen önce "npm run build:erp" komutunu çalıştırın.'
@@ -649,8 +665,6 @@ export async function installErpToDirectory(
     err.code = 'ERP_NOT_BUILT';
     throw err;
   }
-
-  const resolvedTarget = validateInstallTargetDir(targetDir);
   if (fs.existsSync(resolvedTarget) && !fs.statSync(resolvedTarget).isDirectory()) {
     const err = new Error('Seçilen hedef yol bir klasör değil.') as Error & {
       status?: number;
