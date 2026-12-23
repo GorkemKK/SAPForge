@@ -131,6 +131,9 @@ export function createApp(deps: AppDeps = {}): Express {
   const allowRemoteLocalInstall =
     deps.enableLocalInstall ?? process.env.ENABLE_LOCAL_INSTALL === '1';
   const app = express();
+  if (process.env.TRUST_PROXY === '1') {
+    app.set('trust proxy', 1);
+  }
 
   app.use(requestLoggerMiddleware);
 

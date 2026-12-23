@@ -7,9 +7,25 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import type { SapForgeConfig } from '../../../shared/types.js';
 import { getErpServerDir, isErpBuilt } from './generator.js';
 
-export const SANDBOX_MAX_CONCURRENT = 5;
-export const SANDBOX_IDLE_TTL_MS = 20 * 60 * 1000; // 20 minutes
-export const SANDBOX_EXPIRES_MINUTES = 20;
+function parseClampedInt(
+  raw: string | undefined,
+  fallback: number,
+  min: number,
+  max: number
+): number {
+  const n = Number.parseInt(String(raw ?? ''), 10);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, n));
+}
+
+export const SANDBOX_MAX_CONCURRENT = parseClampedInt(process.env.SANDBOX_MAX_CONCURRENT, 5, 1, 20);
+export const SANDBOX_EXPIRES_MINUTES = parseClampedInt(
+  process.env.SANDBOX_IDLE_TTL_MINUTES,
+  20,
+  5,
+  60
+);
+export const SANDBOX_IDLE_TTL_MS = SANDBOX_EXPIRES_MINUTES * 60 * 1000;
 
 export interface SandboxSession {
   id: string;
