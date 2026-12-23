@@ -4,6 +4,8 @@ SAPForge is a web-based ERP configurator that builds and packages a standalone, 
 
 Instead of manually maintaining a monolithic setup for every deployment, you configure the parameters in the browser, preview the interface and generated SQL schema live, test an isolated instance in the built-in sandbox, and export either a local installation or a portable `.zip` archive.
 
+**Live Demo:** [sapforge.onrender.com](https://sapforge.onrender.com) *(hosted on Render free tier — first load may take 30–50 seconds after inactivity)*
+
 ## Screenshots
 
 <table>
