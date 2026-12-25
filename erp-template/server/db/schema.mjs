@@ -6,7 +6,9 @@ import m005Integrations from './migrations/005_integrations.mjs';
 import m010Mm from './migrations/010_mm.mjs';
 import m011MmStockValuation from './migrations/011_mm_stock_valuation.mjs';
 import m020Sd from './migrations/020_sd.mjs';
+import m021SdInvoicePayments from './migrations/021_sd_invoice_payments.mjs';
 import m030FiLedger from './migrations/030_fi_ledger.mjs';
+import m031FiPayments from './migrations/031_fi_payments.mjs';
 import m040Hr from './migrations/040_hr.mjs';
 import m050Pp from './migrations/050_pp.mjs';
 
@@ -19,7 +21,9 @@ export const MIGRATIONS = [
   m010Mm,
   m011MmStockValuation,
   m020Sd,
+  m021SdInvoicePayments,
   m030FiLedger,
+  m031FiPayments,
   m040Hr,
   m050Pp,
 ];

@@ -19,6 +19,7 @@ export type TCodeId =
   | 'FB50'
   | 'FB03'
   | 'F.01'
+  | 'F-28'
   | 'PA30'
   | 'CS01'
   | 'CO01'
@@ -243,6 +244,11 @@ export interface Invoice {
   vat_amount: number;
   total_amount: number;
   status: string;
+  paid_minor?: number;
+  paid_amount?: number;
+  remaining_minor?: number;
+  remaining_amount?: number;
+  payment_status?: string;
   fi_document_id?: number | null;
   reversal_fi_document_id?: number | null;
   einvoice_status?: string;

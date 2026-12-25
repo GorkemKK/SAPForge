@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { api, unwrapArray } from '../../api';
 import { useApp } from '../../context/AppContext';
 import { formatCurrency, formatNumber, L } from '../../i18n';
@@ -6,16 +7,32 @@ import type { StockOverviewRow } from '../../types';
 import { DataTable, type ColumnDef } from '../../components/ui/DataTable';
 import { PageHeader } from '../../components/ui/PageHeader';
 
+interface ReconciliationReport {
+  is_reconciled: boolean;
+  total_stock_value: number;
+  ledger_inventory_value: number;
+  difference: number;
+  difference_minor: number;
+  material_anomalies: Array<{ code: string; issues: string[] }>;
+}
+
 export function MMBEStockOverviewPage() {
   const { lang, currency, notify } = useApp();
   const [rows, setRows] = useState<StockOverviewRow[]>([]);
+  const [recon, setRecon] = useState<ReconciliationReport | null>(null);
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await api.get('/api/mm/stock-overview');
-      setRows(unwrapArray<StockOverviewRow>(res));
+      const [stockRes, reconRes] = await Promise.all([
+        api.get('/api/mm/stock-overview'),
+        api.get('/api/mm/reconciliation').catch(() => null),
+      ]);
+      setRows(unwrapArray<StockOverviewRow>(stockRes));
+      if (reconRes && typeof reconRes === 'object' && 'is_reconciled' in reconRes) {
+        setRecon(reconRes as ReconciliationReport);
+      }
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Load error', 'error');
     } finally {
@@ -128,6 +145,58 @@ export function MMBEStockOverviewPage() {
           </div>
         }
       />
+
+      {recon &&
+        (recon.is_reconciled ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-lg border border-[var(--sap-positive)]/30 bg-[var(--sap-positive-bg)] text-xs text-[var(--sap-positive)]">
+            <span className="inline-flex items-center gap-1.5 font-semibold">
+              <CheckCircle2 className="w-4 h-4" />
+              {L(
+                lang,
+                'Envanter–Defter Uzlaştırması Tam (150 + 153 = MMBE)',
+                'Inventory–Ledger Reconciled (150 + 153 = MMBE)'
+              )}
+            </span>
+            <span className="font-mono tabular-nums">
+              {L(lang, 'Defter:', 'Ledger:')}{' '}
+              {formatCurrency(recon.ledger_inventory_value, currency, lang)} ·{' '}
+              {L(lang, 'Fark:', 'Diff:')} {formatCurrency(recon.difference, currency, lang)}
+            </span>
+          </div>
+        ) : (
+          <div className="px-4 py-3 rounded-lg border border-amber-500/40 bg-amber-500/10 text-xs space-y-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 font-semibold text-amber-800 dark:text-amber-300">
+              <span className="inline-flex items-center gap-1.5">
+                <AlertTriangle className="w-4 h-4" />
+                {L(
+                  lang,
+                  'Stok ve FI Defter Bakiyesi Arasında Fark Var',
+                  'Mismatch Between Stock Valuation and FI Ledger'
+                )}
+              </span>
+              <span className="font-mono tabular-nums">
+                {L(lang, 'MMBE:', 'MMBE:')}{' '}
+                {formatCurrency(recon.total_stock_value, currency, lang)} ·{' '}
+                {L(lang, '150+153:', '150+153:')}{' '}
+                {formatCurrency(recon.ledger_inventory_value, currency, lang)} ·{' '}
+                {L(lang, 'Fark:', 'Diff:')} {formatCurrency(recon.difference, currency, lang)}
+              </span>
+            </div>
+            <p className="text-[var(--sap-text-muted)]">
+              {L(
+                lang,
+                'Farkı kapatmak için muhasebeci onayıyla FB50 ekranından düzeltme fişi kaydedin. Sistem bu farkı otomatik düzeltmez.',
+                "To close this difference, post an adjusting journal entry in FB50 with your accountant's approval. The system does not auto-adjust mismatches."
+              )}
+            </p>
+            {recon.material_anomalies.length > 0 && (
+              <p className="font-mono text-[11px] text-[var(--sap-text-muted)]">
+                {L(lang, 'Etkilenen malzemeler:', 'Affected materials:')}{' '}
+                {recon.material_anomalies.map((m) => m.code).join(', ')}
+              </p>
+            )}
+          </div>
+        ))}
 
       <DataTable
         data={rows}

@@ -15,6 +15,12 @@ import {
   postDocument,
   reverseDocument,
 } from '../services/ledger.mjs';
+import {
+  listOpenReceivables,
+  listPayments,
+  postIncomingPayment,
+  reversePayment,
+} from '../services/payments.mjs';
 
 export async function handleFiRoutes({ req, res, method, pathname, url, db, config, user }) {
   if (!pathname.startsWith('/api/fi/')) return false;
@@ -91,7 +97,59 @@ export async function handleFiRoutes({ req, res, method, pathname, url, db, conf
     return true;
   }
 
-  let params = matchPath(pathname, '/api/fi/documents/:id/reverse');
+  if (pathname === '/api/fi/payments' && method === 'GET') {
+    const filters = {
+      direction: url?.searchParams?.get('direction') || undefined,
+      invoice_id: url?.searchParams?.get('invoice_id') || undefined,
+    };
+    const items = await listPayments(db, filters);
+    sendJson(res, 200, { items });
+    return true;
+  }
+
+  if (pathname === '/api/fi/open-receivables' && method === 'GET') {
+    const items = await listOpenReceivables(db, config);
+    sendJson(res, 200, { items });
+    return true;
+  }
+
+  if (pathname === '/api/fi/payments/incoming' && method === 'POST') {
+    const body = await readJsonBody(req);
+    const result = await postIncomingPayment(db, body, user, config);
+    await logAudit(
+      db,
+      user,
+      'F28_INCOMING_PAYMENT',
+      'fi_payment',
+      result.payment.id,
+      `${result.payment.payment_no} for ${result.payment.invoice_no}: ${result.payment.amount} (${result.payment.payment_account})`
+    );
+    sendJson(res, 201, { item: result.payment, ...result });
+    return true;
+  }
+
+  let params = matchPath(pathname, '/api/fi/payments/:id/reverse');
+  if (params && method === 'POST') {
+    const id = parsePositiveInt(params.id);
+    if (!id) {
+      sendJson(res, 400, { error: 'INVALID_ID' });
+      return true;
+    }
+    const body = await readJsonBody(req);
+    const result = await reversePayment(db, id, user, body.reason || '', config);
+    await logAudit(
+      db,
+      user,
+      'REVERSE_PAYMENT',
+      'fi_payment',
+      id,
+      `${result.payment.payment_no} reversed${result.reversalFiDocument ? ` (FI RV ${result.reversalFiDocument.doc_no})` : ''}`
+    );
+    sendJson(res, 200, { item: result.payment, ...result });
+    return true;
+  }
+
+  params = matchPath(pathname, '/api/fi/documents/:id/reverse');
   if (params && method === 'POST') {
     const id = parsePositiveInt(params.id);
     if (!id) {

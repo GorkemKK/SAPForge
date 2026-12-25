@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Edit3, History, Plus, Trash2 } from 'lucide-react';
 import { api, unwrapArray } from '../../api';
 import { useApp } from '../../context/AppContext';
@@ -356,7 +356,8 @@ export function MM01MaterialsPage() {
               <input
                 type="number"
                 step="any"
-                className="fiori-input tabular-nums"
+                disabled={Boolean(editing)}
+                className="fiori-input tabular-nums disabled:opacity-60 disabled:cursor-not-allowed"
                 value={form.stock_qty}
                 onChange={(e) => setForm({ ...form, stock_qty: Number(e.target.value) })}
               />
@@ -378,7 +379,8 @@ export function MM01MaterialsPage() {
               <input
                 type="number"
                 step="0.01"
-                className="fiori-input tabular-nums"
+                disabled={Boolean(editing && Number(editing.stock_qty) > 0)}
+                className="fiori-input tabular-nums disabled:opacity-60 disabled:cursor-not-allowed"
                 value={form.unit_price}
                 onChange={(e) => setForm({ ...form, unit_price: Number(e.target.value) })}
               />
@@ -392,6 +394,16 @@ export function MM01MaterialsPage() {
               />
             </div>
           </div>
+
+          {editing && (
+            <p className="text-xs text-[var(--sap-text-muted)] bg-[var(--sap-surface-2)] border border-[var(--sap-border)] rounded-lg px-3 py-2">
+              {L(
+                lang,
+                'Stok değişikliği için MIGO kullanın.',
+                'Use MIGO for stock and valuated price changes.'
+              )}
+            </p>
+          )}
 
           <CustomFieldInputs
             fields={customFields}

@@ -32,6 +32,7 @@ export const ALL_TCODES = [
     titleEn: 'Display & Reverse Document',
   },
   { code: 'F.01', module: 'FI', titleTr: 'Mizan', titleEn: 'Trial Balance' },
+  { code: 'F-28', module: 'FI', titleTr: 'Müşteri Tahsilatı', titleEn: 'Incoming Payments' },
   {
     code: 'PA30',
     module: 'HR',

@@ -20,6 +20,7 @@ import { buildInvoiceUblXml } from '../services/einvoice-ubl.mjs';
 import { cancelMaterialDocument, postMaterialDocument } from '../services/inventory.mjs';
 import { postDocument, reverseDocument, toMinor } from '../services/ledger.mjs';
 import { nextNumber } from '../services/number-range.mjs';
+import { computeInvoicePaymentState } from '../services/payments.mjs';
 
 const VALID_ORDER_STATUSES = ['DRAFT', 'CONFIRMED', 'SHIPPED', 'INVOICED', 'CANCELLED'];
 const ALLOWED_ORDER_TRANSITIONS = {
@@ -69,6 +70,7 @@ function formatInvoice(row) {
     vat_rate: toNumber(row.vat_rate, 0),
     vat_amount: toNumber(row.vat_amount, 0),
     total_amount: toNumber(row.total_amount, 0),
+    ...computeInvoicePaymentState(row),
   };
 }
 
@@ -756,6 +758,16 @@ export async function handleSdRoutes({ req, res, method, pathname, db, config, u
         return {
           errorStatus: 409,
           errorBody: { error: 'ALREADY_CANCELLED', message: 'Invoice is already cancelled' },
+        };
+      }
+      if (Number(inv.paid_minor || 0) > 0) {
+        return {
+          errorStatus: 409,
+          errorBody: {
+            error: 'INVOICE_HAS_PAYMENTS',
+            message:
+              'Cannot cancel invoice with posted payments; reverse customer payments in F-28 first',
+          },
         };
       }
 

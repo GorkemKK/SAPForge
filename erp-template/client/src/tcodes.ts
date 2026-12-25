@@ -157,6 +157,17 @@ export const TCODE_REGISTRY: TCodeMeta[] = [
     color: '#14532d',
   },
   {
+    code: 'F-28',
+    module: 'FI',
+    labelTr: 'Müşteri Tahsilatı (F-28)',
+    labelEn: 'Incoming Payments (F-28)',
+    shortTr: 'Tahsilat',
+    shortEn: 'Incoming Pay.',
+    descTr: 'Açık müşteri faturaları için tam/kısmi tahsilat (DZ) ve iptal',
+    descEn: 'Full/partial incoming customer payments (DZ) and reversals',
+    color: '#0f766e',
+  },
+  {
     code: 'PA30',
     module: 'HR',
     labelTr: 'Personel & İzin Yönetimi',

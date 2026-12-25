@@ -181,6 +181,16 @@ export const TCODE_REGISTRY: readonly TCodeMeta[] = [
     path: '/fi/trial-balance',
   },
   {
+    code: 'F-28',
+    module: 'FI',
+    titleTr: 'Müşteri Tahsilatı',
+    titleEn: 'Incoming Customer Payments',
+    descriptionTr: 'Açık müşteri faturaları için tam/kısmi tahsilat (DZ) ve ters kayıt iptali',
+    descriptionEn:
+      'Full and partial incoming payments (DZ) for open customer invoices and reversals',
+    path: '/fi/payments',
+  },
+  {
     code: 'PA30',
     module: 'HR',
     titleTr: 'Personel & İzin Yönetimi',

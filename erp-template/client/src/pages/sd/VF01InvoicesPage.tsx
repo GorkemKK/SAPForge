@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Download, Eye, History, Printer, Send, XCircle } from 'lucide-react';
 import { api, downloadInvoiceUbl, unwrapArray } from '../../api';
 import { useApp } from '../../context/AppContext';
@@ -171,6 +171,20 @@ export function VF01InvoicesPage() {
       key: 'status',
       header: L(lang, 'Fatura Durumu', 'Status'),
       render: (r) => <StatusBadge status={r.status || 'ISSUED'} lang={lang} />,
+    },
+    {
+      key: 'payment_status',
+      header: L(lang, 'Tahsilat', 'Payment'),
+      render: (r) => (
+        <div className="flex flex-col items-start gap-0.5">
+          <StatusBadge status={r.payment_status || 'OPEN'} lang={lang} />
+          {r.status === 'ISSUED' && Number(r.remaining_amount ?? 0) > 0 && (
+            <span className="font-mono text-[10px] text-[var(--sap-text-muted)] tabular-nums">
+              {L(lang, 'Kalan:', 'Rem:')} {formatCurrency(r.remaining_amount ?? 0, currency, lang)}
+            </span>
+          )}
+        </div>
+      ),
     },
     {
       key: 'einvoice_status',

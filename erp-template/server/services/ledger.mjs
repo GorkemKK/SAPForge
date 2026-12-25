@@ -49,7 +49,7 @@ export const DEFAULT_ACCOUNTS = [
   { code: '780', name_tr: 'Finansman Giderleri', name_en: 'Finance Expenses', type: 'EXPENSE' },
 ];
 
-export const VALID_DOC_TYPES = ['SA', 'DR', 'KR', 'WE', 'WA', 'RV'];
+export const VALID_DOC_TYPES = ['SA', 'DR', 'KR', 'WE', 'WA', 'RV', 'DZ', 'KZ'];
 
 export async function seedAccounts(db) {
   for (const acc of DEFAULT_ACCOUNTS) {

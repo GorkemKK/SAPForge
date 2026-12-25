@@ -1,5 +1,6 @@
 import {
   ArrowLeftRight,
+  Banknote,
   BookOpen,
   Boxes,
   Building2,
@@ -36,6 +37,7 @@ const ICONS: Record<TCodeId, React.ComponentType<{ className?: string }>> = {
   FB50: Landmark,
   FB03: BookOpen,
   'F.01': Scale,
+  'F-28': Banknote,
   PA30: ClipboardList,
   CS01: Layers,
   CO01: Factory,
