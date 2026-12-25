@@ -41,7 +41,7 @@ SAPForge is an independent open-source project and is not affiliated with SAP SE
 
 You can try the full configurator and sandbox online at [sapforge.onrender.com](https://sapforge.onrender.com). It runs on Render's free tier, so the first request after inactivity takes around 30 to 50 seconds to wake up.
 
-If you just want to run a pre-generated ERP locally without building the portal, grab `sapforge-demo-erp-v1.3.1.zip` from the [Releases page](https://github.com/GorkemKK/SAPForge/releases). Extract the archive to a regular folder first, then run `start-desktop.vbs` or `start.bat` on Windows, or `./start.sh` on macOS and Linux. You only need Node.js 22.5 or newer.
+If you just want to run a pre-generated ERP locally without building the portal, grab the latest demo package (`sapforge-demo-erp-*.zip`) from the [Releases page](https://github.com/GorkemKK/SAPForge/releases). Extract the archive to a regular folder first, then run `start-desktop.vbs` or `start.bat` on Windows, or `./start.sh` on macOS and Linux. You only need Node.js 22.5 or newer.
 
 ### How it works
 

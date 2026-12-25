@@ -1,0 +1,48 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    name: Build and publish release
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24.x
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24.x'
+
+      - name: Install dependencies
+        run: npm run setup
+
+      - name: Build application
+        run: npm run build
+
+      - name: Generate demo ERP package
+        run: node scripts/build-demo-zip.mjs --out "sapforge-demo-erp-${GITHUB_REF_NAME}.zip"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cat <<EOF > release-notes.md
+          Pre-generated 5-module demo ERP (\`MM\`, \`SD\`, \`FI\`, \`HR\`, \`PP\`) configured with built-in SQLite, USD, English UI, and sample data (\`Anadolu Industrial\`).
+
+          Extract \`sapforge-demo-erp-${GITHUB_REF_NAME}.zip\` to a folder first, then run \`start-desktop.vbs\` or \`start.bat\` on Windows, or \`./start.sh\` on macOS and Linux. Requires Node.js 22.5 or newer.
+
+          Default demo login: \`admin@anadolu-demo.com\` / \`DemoUser123!\`
+          EOF
+          gh release create "${GITHUB_REF_NAME}" "sapforge-demo-erp-${GITHUB_REF_NAME}.zip" \
+            --title "SAPForge ${GITHUB_REF_NAME}" \
+            --notes-file release-notes.md \
+            --generate-notes
