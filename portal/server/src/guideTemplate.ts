@@ -98,7 +98,7 @@ export function generateGuideHtml(config: SapForgeConfig, activeTables: string[]
       <tr>
         <td><strong>${escapeHtml(u.name)}</strong></td>
         <td><code>${escapeHtml(u.email)}</code></td>
-        <td><code>${escapeHtml(u.password)}</code></td>
+        <td class="muted">${isEn ? 'Password configured in SAPForge' : 'Portalda belirlediğiniz parola'}</td>
         <td><span class="role-pill">${escapeHtml(u.role)}</span></td>
         <td>${escapeHtml(u.department)}</td>
       </tr>`
@@ -1048,7 +1048,7 @@ Custom SAP Fiori-style ERP system generated for **${config.company.name}** (Comp
 | Active Modules | ${config.modules.join(', ')} |
 | Active Tables | ${activeTables.length} |
 | Port | ${config.deployment.port} |
-| Initial Admin Login | \`${admin.email}\` / \`${admin.password}\` |
+| Initial Admin Login | \`${admin.email}\` (use the password configured in SAPForge) |
 
 ## Installation & Launch
 
@@ -1143,7 +1143,7 @@ node server.mjs
 | Aktif Modüller | ${config.modules.join(', ')} |
 | Aktif Tablo Sayısı | ${activeTables.length} |
 | Port | ${config.deployment.port} |
-| İlk Admin Girişi | \`${admin.email}\` / \`${admin.password}\` |
+| İlk Admin Girişi | \`${admin.email}\` (portalda belirlediğiniz parola) |
 
 ## Kurulum & Çalıştırma
 

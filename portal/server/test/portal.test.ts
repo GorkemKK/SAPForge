@@ -134,6 +134,13 @@ describe('generator & single-source schema', () => {
       expect(exportedCfg.users[0].password).toBeUndefined();
       expect(exportedCfg.users[0].passwordHash).toMatch(/^scrypt\$[0-9a-f]{32}\$[0-9a-f]{128}$/);
       expect(rawCfgText).not.toContain(cfg.users[0].password);
+
+      for (const f of files) {
+        const text = String(f.content);
+        for (const u of cfg.users) {
+          expect(text).not.toContain(u.password);
+        }
+      }
     }
   });
 });

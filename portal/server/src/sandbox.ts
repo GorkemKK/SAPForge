@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, type ChildProcess } from 'node:child_process';
 import type { SapForgeConfig } from '../../../shared/types.js';
-import { getErpServerDir, isErpBuilt } from './generator.js';
+import { getErpServerDir, isErpBuilt, sanitizeConfigForExport } from './generator.js';
 
 function parseClampedInt(
   raw: string | undefined,
@@ -41,6 +41,7 @@ export interface SandboxSession {
 }
 
 const sessions = new Map<string, SandboxSession>();
+let pendingCreations = 0;
 
 function getSandboxBaseDir(): string {
   return path.join(os.tmpdir(), 'sapforge-sandboxes');
@@ -228,7 +229,7 @@ export async function createSandbox(config: SapForgeConfig): Promise<{
   }
 
   reapIdleSandboxes();
-  if (sessions.size >= SANDBOX_MAX_CONCURRENT) {
+  if (sessions.size + pendingCreations >= SANDBOX_MAX_CONCURRENT) {
     const isEn = config.localization.language === 'en';
     const err = new Error(
       isEn
@@ -240,69 +241,78 @@ export async function createSandbox(config: SapForgeConfig): Promise<{
     throw err;
   }
 
-  const id = `sb_${crypto.randomBytes(4).toString('hex')}`;
-  const port = await allocateFreePort();
-  const dir = path.join(getSandboxBaseDir(), id);
-  const dataDir = path.join(dir, 'data');
-  const configPath = path.join(dir, 'erp.config.json');
-
-  fs.mkdirSync(dataDir, { recursive: true });
-  fs.writeFileSync(configPath, JSON.stringify(config, null, 2) + '\n', 'utf8');
-
-  const erpServerScript = path.join(getErpServerDir(), 'server.mjs');
-  let logs = '';
-
-  const proc = spawn(process.execPath, [erpServerScript], {
-    cwd: getErpServerDir(),
-    windowsHide: true,
-    stdio: ['ignore', 'pipe', 'pipe'],
-    env: buildSandboxEnv({ port, configPath, dataDir }),
-  });
-
-  proc.stdout?.on('data', (chunk) => {
-    if (logs.length < 2048) logs += String(chunk);
-  });
-  proc.stderr?.on('data', (chunk) => {
-    if (logs.length < 2048) logs += String(chunk);
-  });
-
+  pendingCreations++;
   try {
-    await waitForHealth(port, proc, () => logs, 10_000);
-  } catch (err) {
-    killProcessTree(proc);
-    removeDirSafe(dir);
-    throw err;
-  }
+    const id = `sb_${crypto.randomBytes(4).toString('hex')}`;
+    const port = await allocateFreePort();
+    const dir = path.join(getSandboxBaseDir(), id);
+    const dataDir = path.join(dir, 'data');
+    const configPath = path.join(dir, 'erp.config.json');
 
-  const primaryAdmin = config.users.find((u) => u.role === 'ADMIN') ?? config.users[0];
-  const now = Date.now();
-  const session: SandboxSession = {
-    id,
-    port,
-    dir,
-    dataDir,
-    configPath,
-    proc,
-    adminEmail: primaryAdmin.email,
-    companyName: config.company.name,
-    createdAt: now,
-    lastAccessAt: now,
-  };
+    fs.mkdirSync(dataDir, { recursive: true });
+    fs.writeFileSync(
+      configPath,
+      JSON.stringify(sanitizeConfigForExport(config), null, 2) + '\n',
+      'utf8'
+    );
 
-  sessions.set(id, session);
+    const erpServerScript = path.join(getErpServerDir(), 'server.mjs');
+    let logs = '';
 
-  proc.on('exit', () => {
-    const current = sessions.get(id);
-    if (current && current.proc === proc) {
-      sessions.delete(id);
+    const proc = spawn(process.execPath, [erpServerScript], {
+      cwd: getErpServerDir(),
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: buildSandboxEnv({ port, configPath, dataDir }),
+    });
+
+    proc.stdout?.on('data', (chunk) => {
+      if (logs.length < 2048) logs += String(chunk);
+    });
+    proc.stderr?.on('data', (chunk) => {
+      if (logs.length < 2048) logs += String(chunk);
+    });
+
+    try {
+      await waitForHealth(port, proc, () => logs, 10_000);
+    } catch (err) {
+      killProcessTree(proc);
       removeDirSafe(dir);
+      throw err;
     }
-  });
 
-  return {
-    id,
-    url: `/sandbox/${id}/`,
-    adminEmail: primaryAdmin.email,
-    expiresInMinutes: SANDBOX_EXPIRES_MINUTES,
-  };
+    const primaryAdmin = config.users.find((u) => u.role === 'ADMIN') ?? config.users[0];
+    const now = Date.now();
+    const session: SandboxSession = {
+      id,
+      port,
+      dir,
+      dataDir,
+      configPath,
+      proc,
+      adminEmail: primaryAdmin.email,
+      companyName: config.company.name,
+      createdAt: now,
+      lastAccessAt: now,
+    };
+
+    sessions.set(id, session);
+
+    proc.on('exit', () => {
+      const current = sessions.get(id);
+      if (current && current.proc === proc) {
+        sessions.delete(id);
+        removeDirSafe(dir);
+      }
+    });
+
+    return {
+      id,
+      url: `/sandbox/${id}/`,
+      adminEmail: primaryAdmin.email,
+      expiresInMinutes: SANDBOX_EXPIRES_MINUTES,
+    };
+  } finally {
+    pendingCreations--;
+  }
 }
