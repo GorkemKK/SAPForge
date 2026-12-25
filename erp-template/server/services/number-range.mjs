@@ -13,6 +13,7 @@ const RANGE_DEFS = {
   WO: () => ({ fiscalYear: 0, prefix: '100', width: 5 }),
   EMP: () => ({ fiscalYear: 0, prefix: 'P', width: 5 }),
   PAYMENT: (fy) => ({ fiscalYear: fy, prefix: '14', width: 8 }),
+  VENDOR_INVOICE: (fy) => ({ fiscalYear: fy, prefix: '51', width: 8 }),
   INVOICE: (fy, companySlug) => ({
     fiscalYear: fy,
     prefix: `${deriveInvoiceSeries(companySlug)}${fy}`,

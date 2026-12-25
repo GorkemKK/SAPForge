@@ -5,10 +5,13 @@ import m004ChangeDocuments from './migrations/004_change_documents.mjs';
 import m005Integrations from './migrations/005_integrations.mjs';
 import m010Mm from './migrations/010_mm.mjs';
 import m011MmStockValuation from './migrations/011_mm_stock_valuation.mjs';
+import m012MmMiro from './migrations/012_mm_miro.mjs';
 import m020Sd from './migrations/020_sd.mjs';
 import m021SdInvoicePayments from './migrations/021_sd_invoice_payments.mjs';
 import m030FiLedger from './migrations/030_fi_ledger.mjs';
 import m031FiPayments from './migrations/031_fi_payments.mjs';
+import m032FiMiroSource from './migrations/032_fi_miro_source.mjs';
+import m033MmFiGrBackfill from './migrations/033_mm_fi_gr_backfill.mjs';
 import m040Hr from './migrations/040_hr.mjs';
 import m050Pp from './migrations/050_pp.mjs';
 
@@ -20,15 +23,21 @@ export const MIGRATIONS = [
   m005Integrations,
   m010Mm,
   m011MmStockValuation,
+  m012MmMiro,
   m020Sd,
   m021SdInvoicePayments,
   m030FiLedger,
   m031FiPayments,
+  m032FiMiroSource,
+  m033MmFiGrBackfill,
   m040Hr,
   m050Pp,
 ];
 
 function isMigrationEnabled(migration, modulesSet) {
+  if (Array.isArray(migration.modules)) {
+    return migration.modules.every((m) => modulesSet.has(m));
+  }
   return migration.module === null || modulesSet.has(migration.module);
 }
 

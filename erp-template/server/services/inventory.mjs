@@ -26,7 +26,7 @@ export const DIRECT_MOVEMENT_TYPES = [
     reversal: '102',
     fiDocType: 'WE',
     fiDebit: '153',
-    fiCredit: '320',
+    fiCredit: '329',
   },
   {
     code: '201',
@@ -477,8 +477,9 @@ export async function postMaterialDocument(db, payload = {}, user = null, config
           account_code: def.fiCredit,
           debit_minor: 0,
           credit_minor: amountMinor,
-          partner_type: def.fiCredit === '320' && vendorPartnerId ? 'VENDOR' : null,
-          partner_id: def.fiCredit === '320' && vendorPartnerId ? vendorPartnerId : null,
+          partner_type: ['320', '329'].includes(def.fiCredit) && vendorPartnerId ? 'VENDOR' : null,
+          partner_id:
+            ['320', '329'].includes(def.fiCredit) && vendorPartnerId ? vendorPartnerId : null,
           text: lineText,
         });
       }
@@ -506,11 +507,12 @@ export async function postMaterialDocument(db, payload = {}, user = null, config
       fiDocId = fiDoc.id;
     }
 
+    const grClearingAccount = movementType === '101' && fiEnabled ? '329' : null;
     const insertDoc = await tx.execute(
       `INSERT INTO mm_material_documents (
         mat_doc_no, fiscal_year, movement_type, posting_date, reference, header_text,
-        fi_document_id, cancels, cancelled_by, created_by, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?)`,
+        fi_document_id, gr_clearing_account, cancels, cancelled_by, created_by, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?)`,
       [
         matDocNo,
         fiscalYear,
@@ -519,6 +521,7 @@ export async function postMaterialDocument(db, payload = {}, user = null, config
         sanitizeText(payload.reference || '', 100),
         sanitizeText(payload.header_text || '', 300),
         fiDocId,
+        grClearingAccount,
         user?.name || 'System',
         new Date().toISOString(),
       ]
@@ -580,6 +583,53 @@ export async function cancelMaterialDocument(db, id, user = null, reason = '', c
       'SELECT * FROM mm_material_document_items WHERE document_id = ? ORDER BY line_no ASC',
       [doc.id]
     );
+
+    // Block 102 reversal if any GR line has already been invoiced via MIRO
+    if (doc.movement_type === '101') {
+      const hasInvoiced = items.some((it) => toNumber(it.invoiced_qty, 0) > 0.0001);
+      if (hasInvoiced) {
+        throw httpError(
+          409,
+          'GR_ALREADY_INVOICED',
+          `Cannot cancel goods receipt ${doc.mat_doc_no}: invoiced via MIRO; cancel vendor invoice(s) with MR8M first`
+        );
+      }
+
+      // Condition 5: Block 102 reversal if legacy 320 vendor liability has already been paid
+      if (doc.gr_clearing_account === '320' && fiEnabled && doc.fi_document_id) {
+        const creditLines = await tx.queryAll(
+          `SELECT partner_id, credit_minor FROM fi_lines
+           WHERE document_id = ? AND account_code = '320' AND credit_minor > 0 AND partner_type = 'VENDOR' AND partner_id IS NOT NULL`,
+          [doc.fi_document_id]
+        );
+        const byVendor = new Map();
+        for (const cl of creditLines) {
+          byVendor.set(cl.partner_id, (byVendor.get(cl.partner_id) || 0) + Number(cl.credit_minor));
+        }
+        for (const [vendorId, docCreditMinor] of byVendor.entries()) {
+          const apRow = await tx.queryOne(
+            `SELECT COALESCE(SUM(credit_minor - debit_minor), 0) AS net_credit
+             FROM fi_lines
+             WHERE account_code = '320' AND partner_type = 'VENDOR' AND partner_id = ?`,
+            [vendorId]
+          );
+          const miroRow = await tx.queryOne(
+            `SELECT COALESCE(SUM(total_minor - paid_minor), 0) AS open_miro
+             FROM mm_vendor_invoices
+             WHERE vendor_id = ? AND status = 'POSTED'`,
+            [vendorId]
+          );
+          const legacyOpen320 = Number(apRow?.net_credit || 0) - Number(miroRow?.open_miro || 0);
+          if (legacyOpen320 < docCreditMinor) {
+            throw httpError(
+              409,
+              'LEGACY_GR_ALREADY_PAID',
+              `Cannot cancel legacy 320 goods receipt ${doc.mat_doc_no}: vendor liability has already been paid; reverse the outgoing payment first`
+            );
+          }
+        }
+      }
+    }
 
     // Reverse stock changes cleanly inside the same transaction
     for (const it of items) {

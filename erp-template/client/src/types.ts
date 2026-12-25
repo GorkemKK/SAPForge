@@ -13,6 +13,7 @@ export type TCodeId =
   | 'MMBE'
   | 'ME21N'
   | 'XK01'
+  | 'MIRO'
   | 'XD01'
   | 'VA01'
   | 'VF01'

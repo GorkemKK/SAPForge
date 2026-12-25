@@ -23,6 +23,12 @@ import {
   listStorageLocations,
   postMaterialDocument,
 } from '../services/inventory.mjs';
+import {
+  cancelVendorInvoice,
+  listOpenGrItems,
+  listVendorInvoices,
+  postVendorInvoice,
+} from '../services/miro.mjs';
 import { nextNumber } from '../services/number-range.mjs';
 
 const VALID_PO_STATUSES = ['DRAFT', 'ORDERED', 'RECEIVED', 'CANCELLED'];
@@ -70,7 +76,14 @@ function formatMaterial(row) {
 export async function handleMmRoutes({ req, res, method, pathname, url, db, config, user }) {
   if (!pathname.startsWith('/api/mm/')) return false;
   if (!requireModule(config, 'MM', res)) return true;
-  if (method !== 'GET' && !requireRole(user, ['ADMIN', 'MM_USER'], res)) return true;
+  const isMiroPath =
+    pathname === '/api/mm/vendor-invoices' || pathname.startsWith('/api/mm/vendor-invoices/');
+  if (
+    method !== 'GET' &&
+    !requireRole(user, isMiroPath ? ['ADMIN', 'MM_USER', 'FI_USER'] : ['ADMIN', 'MM_USER'], res)
+  ) {
+    return true;
+  }
 
   // --- Movement Types & Storage Locations ---
   if (pathname === '/api/mm/movement-types' && method === 'GET') {
@@ -94,6 +107,55 @@ export async function handleMmRoutes({ req, res, method, pathname, url, db, conf
   if (pathname === '/api/mm/reconciliation' && method === 'GET') {
     const report = await getInventoryLedgerReconciliation(db);
     sendJson(res, 200, report);
+    return true;
+  }
+
+  // --- MIRO Vendor Invoices & MR8M Cancellation ---
+  if (pathname === '/api/mm/open-gr-items' && method === 'GET') {
+    const items = await listOpenGrItems(db);
+    sendJson(res, 200, { items });
+    return true;
+  }
+
+  if (pathname === '/api/mm/vendor-invoices' && method === 'GET') {
+    const items = await listVendorInvoices(db);
+    sendJson(res, 200, { items });
+    return true;
+  }
+
+  if (pathname === '/api/mm/vendor-invoices' && method === 'POST') {
+    const body = await readJsonBody(req);
+    const result = await postVendorInvoice(db, body, user, config);
+    await logAudit(
+      db,
+      user,
+      'MIRO_CREATE',
+      'mm_vendor_invoice',
+      result.invoice.id,
+      `${result.invoice.invoice_no} (${result.invoice.vendor_invoice_no}): ${result.invoice.total_amount}`
+    );
+    sendJson(res, 201, { item: result.invoice, ...result });
+    return true;
+  }
+
+  const miroCancelParams = matchPath(pathname, '/api/mm/vendor-invoices/:id/cancel');
+  if (miroCancelParams && method === 'POST') {
+    const id = parsePositiveInt(miroCancelParams.id);
+    if (!id) {
+      sendJson(res, 400, { error: 'INVALID_ID' });
+      return true;
+    }
+    const body = await readJsonBody(req);
+    const result = await cancelVendorInvoice(db, id, user, body.reason || '', config);
+    await logAudit(
+      db,
+      user,
+      'MR8M_CANCEL',
+      'mm_vendor_invoice',
+      id,
+      `${result.invoice.invoice_no} cancelled${result.reversalFiDocument ? ` (FI RV ${result.reversalFiDocument.doc_no})` : ''}`
+    );
+    sendJson(res, 200, { item: result.invoice, ...result });
     return true;
   }
 

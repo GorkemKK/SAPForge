@@ -164,10 +164,10 @@ export async function handleFiRoutes({ req, res, method, pathname, url, db, conf
       sendJson(res, 404, { error: 'NOT_FOUND' });
       return true;
     }
-    if (existing.source !== 'MANUAL') {
+    if (existing.source !== 'MANUAL' || ['DZ', 'KZ'].includes(existing.doc_type)) {
       sendJson(res, 409, {
         error: 'REVERSE_FROM_SOURCE_DOCUMENT',
-        message: 'Reverse this document from its source transaction (F-28, VF11, or MB51).',
+        message: 'Reverse this document from its source transaction (F-28, VF11, MR8M, or MB51).',
         source: existing.source,
         doc_type: existing.doc_type,
       });

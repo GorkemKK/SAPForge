@@ -31,6 +31,7 @@ const ICONS: Record<TCodeId, React.ComponentType<{ className?: string }>> = {
   MMBE: Warehouse,
   ME21N: ShoppingBag,
   XK01: Building2,
+  MIRO: FileSpreadsheet,
   XD01: Users,
   VA01: ShoppingCart,
   VF01: FileText,

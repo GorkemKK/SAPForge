@@ -13,6 +13,7 @@ import { MB51MaterialDocsPage } from './pages/mm/MB51MaterialDocsPage';
 import { MMBEStockOverviewPage } from './pages/mm/MMBEStockOverviewPage';
 import { ME21NPurchaseOrdersPage } from './pages/mm/ME21NPurchaseOrdersPage';
 import { XK01VendorsPage } from './pages/mm/XK01VendorsPage';
+import { MIROVendorInvoicesPage } from './pages/mm/MIROVendorInvoicesPage';
 import { XD01CustomersPage } from './pages/sd/XD01CustomersPage';
 import { VA01SalesOrdersPage } from './pages/sd/VA01SalesOrdersPage';
 import { VF01InvoicesPage } from './pages/sd/VF01InvoicesPage';
@@ -99,6 +100,8 @@ function Workspace() {
         return <ME21NPurchaseOrdersPage />;
       case 'XK01':
         return <XK01VendorsPage />;
+      case 'MIRO':
+        return <MIROVendorInvoicesPage />;
       case 'XD01':
         return <XD01CustomersPage />;
       case 'VA01':

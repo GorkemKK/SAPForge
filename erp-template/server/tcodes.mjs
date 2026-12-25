@@ -16,6 +16,7 @@ export const ALL_TCODES = [
   { code: 'MMBE', module: 'MM', titleTr: 'Stok Genel Görünüm', titleEn: 'Stock Overview' },
   { code: 'ME21N', module: 'MM', titleTr: 'Satın Alma Siparişleri', titleEn: 'Purchase Orders' },
   { code: 'XK01', module: 'MM', titleTr: 'Tedarikçiler', titleEn: 'Vendors' },
+  { code: 'MIRO', module: 'MM', titleTr: 'Tedarikçi Faturaları', titleEn: 'Vendor Invoices' },
   { code: 'XD01', module: 'SD', titleTr: 'Müşteriler', titleEn: 'Customers' },
   { code: 'VA01', module: 'SD', titleTr: 'Satış Siparişleri', titleEn: 'Sales Orders' },
   { code: 'VF01', module: 'SD', titleTr: 'Faturalar & Yazdırma', titleEn: 'Invoices & Printing' },

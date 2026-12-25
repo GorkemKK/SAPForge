@@ -91,6 +91,17 @@ export const TCODE_REGISTRY: TCodeMeta[] = [
     color: '#2563eb',
   },
   {
+    code: 'MIRO',
+    module: 'MM',
+    labelTr: 'Tedarikçi Faturaları (MIRO)',
+    labelEn: 'Vendor Invoices (MIRO)',
+    shortTr: 'Tedarikçi Fat.',
+    shortEn: 'Vendor Inv.',
+    descTr: 'GR/IR (329) eşleştirme, fiyat farkı ve MR8M fatura iptali',
+    descEn: 'GR/IR (329) matching, price variance and MR8M reversal',
+    color: '#1d4ed8',
+  },
+  {
     code: 'XD01',
     module: 'SD',
     labelTr: 'Müşteriler',

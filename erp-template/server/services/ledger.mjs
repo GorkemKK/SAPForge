@@ -19,13 +19,30 @@ export const DEFAULT_ACCOUNTS = [
   { code: '153', name_tr: 'Ticari Mallar', name_en: 'Merchandise', type: 'ASSET' },
   { code: '191', name_tr: 'İndirilecek KDV', name_en: 'Deductible VAT', type: 'ASSET' },
   { code: '320', name_tr: 'Satıcılar', name_en: 'Trade Payables', type: 'LIABILITY' },
+  {
+    code: '329',
+    name_tr: 'Mal Kabul / Fatura Mutabakat (GR/IR)',
+    name_en: 'GR/IR Clearing',
+    type: 'LIABILITY',
+  },
   { code: '335', name_tr: 'Personele Borçlar', name_en: 'Due to Personnel', type: 'LIABILITY' },
   { code: '360', name_tr: 'Ödenecek Vergi ve Fonlar', name_en: 'Taxes Payable', type: 'LIABILITY' },
   { code: '391', name_tr: 'Hesaplanan KDV', name_en: 'Output VAT', type: 'LIABILITY' },
   { code: '500', name_tr: 'Sermaye', name_en: 'Share Capital', type: 'EQUITY' },
   { code: '600', name_tr: 'Yurt İçi Satışlar', name_en: 'Domestic Sales', type: 'REVENUE' },
   { code: '610', name_tr: 'Satıştan İadeler', name_en: 'Sales Returns', type: 'REVENUE' },
-  { code: '621', name_tr: 'Satılan Ticari Mallar Maliyeti', name_en: 'COGS', type: 'EXPENSE' },
+  {
+    code: '621',
+    name_tr: 'Satılan Ticari Mallar Maliyeti',
+    name_en: 'COGS',
+    type: 'EXPENSE',
+  },
+  {
+    code: '649',
+    name_tr: 'Diğer Olağan Gelir ve Kârlar',
+    name_en: 'Other Operating Income',
+    type: 'REVENUE',
+  },
   {
     code: '689',
     name_tr: 'Diğer Olağandışı Gider ve Zararlar',
@@ -315,9 +332,14 @@ export async function postDocument(db, { header = {}, lines = [] }, user = null,
 
     const docNo = await nextNumber(tx, 'FI_DOC', fiscalYear);
     const currency = header.currency || config?.localization?.currency || 'TRY';
-    const source = ['MANUAL', 'SD_INVOICE', 'MM_GOODS_MOVEMENT', 'FI_PAYMENT', 'REVERSAL'].includes(
-      header.source
-    )
+    const source = [
+      'MANUAL',
+      'SD_INVOICE',
+      'MM_GOODS_MOVEMENT',
+      'MM_VENDOR_INVOICE',
+      'FI_PAYMENT',
+      'REVERSAL',
+    ].includes(header.source)
       ? header.source
       : 'MANUAL';
 

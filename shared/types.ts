@@ -127,6 +127,15 @@ export const TCODE_REGISTRY: readonly TCodeMeta[] = [
     path: '/mm/stock-overview',
   },
   {
+    code: 'MIRO',
+    module: 'MM',
+    titleTr: 'Tedarikçi Faturaları',
+    titleEn: 'Vendor Invoices (MIRO)',
+    descriptionTr: 'GR/IR (329) eşleştirmeli tedarikçi faturası girişi ve MR8M iptali',
+    descriptionEn: 'GR/IR (329) matched vendor invoice verification and MR8M reversal',
+    path: '/mm/vendor-invoices',
+  },
+  {
     code: 'XD01',
     module: 'SD',
     titleTr: 'Müşteriler',
