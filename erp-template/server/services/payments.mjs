@@ -180,6 +180,20 @@ export async function postIncomingPayment(db, payload = {}, user = null, config 
       );
     }
 
+    const upd = await tx.execute(
+      `UPDATE sd_invoices
+       SET paid_minor = paid_minor + ?
+       WHERE id = ? AND status = 'ISSUED' AND paid_minor = ?`,
+      [payMinor, inv.id, alreadyPaidMinor]
+    );
+    if (Number(upd?.changes ?? 0) !== 1) {
+      throw httpError(
+        409,
+        'CONCURRENT_PAYMENT_CONFLICT',
+        'Invoice balance changed concurrently; please retry'
+      );
+    }
+
     const paymentNo = await nextNumber(tx, 'PAYMENT', fiscalYear);
     const currency = inv.currency || config?.localization?.currency || 'TRY';
 
@@ -216,9 +230,6 @@ export async function postIncomingPayment(db, payload = {}, user = null, config 
       user,
       config
     );
-
-    const newPaidMinor = alreadyPaidMinor + payMinor;
-    await tx.execute('UPDATE sd_invoices SET paid_minor = ? WHERE id = ?', [newPaidMinor, inv.id]);
 
     const insert = await tx.execute(
       `INSERT INTO fi_payments (

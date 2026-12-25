@@ -315,7 +315,9 @@ export async function postDocument(db, { header = {}, lines = [] }, user = null,
 
     const docNo = await nextNumber(tx, 'FI_DOC', fiscalYear);
     const currency = header.currency || config?.localization?.currency || 'TRY';
-    const source = ['MANUAL', 'SD_INVOICE', 'MM_GOODS_MOVEMENT', 'REVERSAL'].includes(header.source)
+    const source = ['MANUAL', 'SD_INVOICE', 'MM_GOODS_MOVEMENT', 'FI_PAYMENT', 'REVERSAL'].includes(
+      header.source
+    )
       ? header.source
       : 'MANUAL';
 

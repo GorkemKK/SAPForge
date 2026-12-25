@@ -156,6 +156,23 @@ export async function handleFiRoutes({ req, res, method, pathname, url, db, conf
       sendJson(res, 400, { error: 'INVALID_ID' });
       return true;
     }
+    const existing = await db.queryOne(
+      'SELECT id, source, doc_type FROM fi_documents WHERE id = ?',
+      [id]
+    );
+    if (!existing) {
+      sendJson(res, 404, { error: 'NOT_FOUND' });
+      return true;
+    }
+    if (existing.source !== 'MANUAL') {
+      sendJson(res, 409, {
+        error: 'REVERSE_FROM_SOURCE_DOCUMENT',
+        message: 'Reverse this document from its source transaction (F-28, VF11, or MB51).',
+        source: existing.source,
+        doc_type: existing.doc_type,
+      });
+      return true;
+    }
     const body = await readJsonBody(req);
     const reversal = await reverseDocument(db, id, user, body.reason || '', config);
     await logAudit(

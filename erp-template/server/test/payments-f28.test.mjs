@@ -167,6 +167,7 @@ test('F-28 incoming payments: partial receipts, overpayment guard, reversal and 
     assert.equal(p1Res.status, 201);
     const p1 = await p1Res.json();
     assert.equal(p1.fiDocument.doc_type, 'DZ');
+    assert.equal(p1.fiDocument.source, 'FI_PAYMENT');
     assert.equal(p1.invoice.payment_status, 'PARTIAL');
     assert.equal(p1.invoice.paid_minor, 50000);
     assert.equal(p1.invoice.remaining_minor, 70000);
@@ -332,6 +333,224 @@ test('F-28 migration: upgrading pre-031 SQLite DB expands fi_documents CHECK and
     await db.close();
     if (prevDataDir === undefined) delete process.env.ERP_DATA_DIR;
     else process.env.ERP_DATA_DIR = prevDataDir;
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('FB03 reverse guard blocks DZ/DR/WE/WA, allows MANUAL, and F-28 guards concurrent payments', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sapforge-fb03-guard-'));
+  const dataDir = path.join(tmpDir, 'data');
+  const configPath = path.join(tmpDir, 'erp.config.json');
+  const port = await getFreePort();
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  fs.mkdirSync(dataDir, { recursive: true });
+  fs.writeFileSync(
+    configPath,
+    JSON.stringify({
+      company: {
+        name: 'GuardCo',
+        slug: 'guard-co',
+        companyCode: '1000',
+        sector: 'Manufacturing',
+        taxId: '1234567890',
+        primaryColor: '#1E3A2F',
+        logoText: 'GC',
+      },
+      localization: { language: 'en', currency: 'TRY', vatRate: 20 },
+      modules: ['MM', 'SD', 'FI'],
+      customFields: [],
+      users: [
+        {
+          name: 'Admin',
+          email: 'admin@guard.test',
+          password: 'Password123!',
+          role: 'ADMIN',
+          department: 'FI',
+        },
+      ],
+      deployment: {
+        dbType: 'sqlite',
+        targetOs: 'both',
+        port,
+        includeDemoData: false,
+        appTitle: 'Guard ERP',
+      },
+    })
+  );
+
+  const proc = spawn(process.execPath, [SERVER_SCRIPT], {
+    env: {
+      ...process.env,
+      PORT: String(port),
+      DB_TYPE: 'sqlite',
+      ERP_SANDBOX: '1',
+      ERP_CONFIG_PATH: configPath,
+      ERP_DATA_DIR: dataDir,
+    },
+    stdio: 'ignore',
+  });
+
+  try {
+    await waitForHealth(baseUrl);
+    const login = await (
+      await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'admin@guard.test', password: 'Password123!' }),
+      })
+    ).json();
+    const headers = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${login.token}`,
+    };
+
+    // WE (101 goods receipt)
+    const mat = (
+      await (
+        await fetch(`${baseUrl}/api/mm/materials`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            code: 'GRD-1',
+            name: 'Guard Material',
+            unit: 'ADET',
+            stock_qty: 0,
+            unit_price: 50,
+            warehouse: '0001',
+          }),
+        })
+      ).json()
+    ).item;
+    const grDoc = (
+      await (
+        await fetch(`${baseUrl}/api/mm/material-documents`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            movement_type: '101',
+            items: [{ material_id: mat.id, quantity: 5, unit_price: 50, storage_location: '0001' }],
+          }),
+        })
+      ).json()
+    ).item;
+    assert.ok(grDoc.fi_document_id);
+
+    // WA (601 delivery goods issue) via SD order + DR (VF01 invoice)
+    const so = (
+      await (
+        await fetch(`${baseUrl}/api/sd/orders`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            customer_name: 'Guard Buyer',
+            items: [
+              { material_id: mat.id, description: 'Guard Material', qty: 2, unit_price: 100 },
+            ],
+          }),
+        })
+      ).json()
+    ).item;
+    const ship = await (
+      await fetch(`${baseUrl}/api/sd/orders/${so.id}/status`, {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({ status: 'SHIPPED' }),
+      })
+    ).json();
+    const waFiId = ship.deliveryDocument.fi_document_id;
+    assert.ok(waFiId);
+
+    const invResp = await (
+      await fetch(`${baseUrl}/api/sd/orders/${so.id}/status`, {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({ status: 'INVOICED' }),
+      })
+    ).json();
+    const drFiId = invResp.fiDocument.id;
+    const invId = invResp.invoice.id;
+    const invTotal = invResp.invoice.total_amount;
+
+    // Concurrent F-28 payments (two simultaneous full-amount requests -> exactly 1 succeeds)
+    const [c1, c2] = await Promise.all([
+      fetch(`${baseUrl}/api/fi/payments/incoming`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ invoice_id: invId, amount: invTotal, payment_account: '102' }),
+      }),
+      fetch(`${baseUrl}/api/fi/payments/incoming`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ invoice_id: invId, amount: invTotal, payment_account: '102' }),
+      }),
+    ]);
+    const statuses = [c1.status, c2.status].sort();
+    assert.deepEqual(statuses, [201, 409]);
+    const successBody = c1.status === 201 ? await c1.json() : await c2.json();
+    const dzFiId = successBody.fiDocument.id;
+    const paymentId = successBody.payment.id;
+
+    // Confirm invoice is PAID and not overpaid
+    const invCheck = (
+      await (await fetch(`${baseUrl}/api/sd/invoices`, { headers })).json()
+    ).items.find((i) => i.id === invId);
+    assert.equal(invCheck.paid_minor, toMinor(invTotal));
+    assert.equal(invCheck.payment_status, 'PAID');
+
+    // Capture trial balance before blocked reversal attempts
+    const tbBefore = await (await fetch(`${baseUrl}/api/fi/trial-balance`, { headers })).json();
+
+    // Generic /api/fi/documents/:id/reverse MUST return 409 for WE, WA, DR, and DZ
+    for (const [label, fiId] of [
+      ['WE', grDoc.fi_document_id],
+      ['WA', waFiId],
+      ['DR', drFiId],
+      ['DZ', dzFiId],
+    ]) {
+      const r = await fetch(`${baseUrl}/api/fi/documents/${fiId}/reverse`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ reason: `Attempt reverse ${label}` }),
+      });
+      assert.equal(r.status, 409, `Expected 409 for ${label}, got ${r.status}`);
+      assert.equal((await r.json()).error, 'REVERSE_FROM_SOURCE_DOCUMENT');
+    }
+
+    // Verify trial balance, invoice, and payment status are unchanged
+    const tbAfter = await (await fetch(`${baseUrl}/api/fi/trial-balance`, { headers })).json();
+    assert.deepEqual(tbAfter.totals, tbBefore.totals);
+    const payCheck = (
+      await (await fetch(`${baseUrl}/api/fi/payments?direction=INCOMING`, { headers })).json()
+    ).items.find((p) => p.id === paymentId);
+    assert.equal(payCheck.status, 'POSTED');
+
+    // MANUAL SA document CAN still be reversed via /api/fi/documents/:id/reverse
+    const manualRes = await fetch(`${baseUrl}/api/fi/documents`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        doc_type: 'SA',
+        posting_date: new Date().toISOString().slice(0, 10),
+        header_text: 'Manual adjustment',
+        lines: [
+          { account_code: '770', debit: 100, credit: 0, text: 'Expense' },
+          { account_code: '100', debit: 0, credit: 100, text: 'Cash' },
+        ],
+      }),
+    });
+    assert.equal(manualRes.status, 201);
+    const manualId = (await manualRes.json()).item.id;
+
+    const revManual = await fetch(`${baseUrl}/api/fi/documents/${manualId}/reverse`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ reason: 'Manual fix' }),
+    });
+    assert.equal(revManual.status, 201);
+    assert.equal((await revManual.json()).item.doc_type, 'RV');
+  } finally {
+    await stopServer(proc);
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });

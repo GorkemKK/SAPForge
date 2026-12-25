@@ -178,7 +178,18 @@ export function FB03DocumentsPage() {
     },
   ];
 
-  const canReverse = selected && !selected.reversed_by && !selected.reversal_of;
+  const canReverse = Boolean(
+    selected &&
+    !selected.reversed_by &&
+    !selected.reversal_of &&
+    (selected.source || 'MANUAL') === 'MANUAL'
+  );
+  const isSourceManagedDoc = Boolean(
+    selected &&
+    !selected.reversed_by &&
+    !selected.reversal_of &&
+    (selected.source || 'MANUAL') !== 'MANUAL'
+  );
   const lineDebitTotal = (selected?.lines || []).reduce((s, l) => s + Number(l.debit || 0), 0);
   const lineCreditTotal = (selected?.lines || []).reduce((s, l) => s + Number(l.credit || 0), 0);
 
@@ -388,6 +399,15 @@ export function FB03DocumentsPage() {
                   </button>
                 </div>
               </div>
+            )}
+            {isSourceManagedDoc && (
+              <p className="text-xs text-[var(--sap-text-muted)] bg-[var(--sap-surface-2)] border border-[var(--sap-border)] rounded px-3 py-2">
+                {L(
+                  lang,
+                  'Bu fiş kaynak işleminden (F-28, VF11 veya MB51) iptal edilmelidir.',
+                  'Reverse this document from its source transaction (F-28, VF11, or MB51).'
+                )}
+              </p>
             )}
           </div>
         )}
