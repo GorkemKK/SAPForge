@@ -1,6 +1,7 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import archiver from 'archiver';
+import { ZipArchive } from 'archiver';
 import type { Response } from 'express';
 import type { SapForgeConfig } from '../../../shared/types.js';
 import {
@@ -481,6 +482,25 @@ export interface GeneratedVirtualFile {
   mode?: number;
 }
 
+function hashPasswordScrypt(password: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(String(password), salt, 64).toString('hex');
+  return `scrypt$${salt}$${derived}`;
+}
+
+export function sanitizeConfigForExport(config: SapForgeConfig) {
+  return {
+    ...config,
+    users: config.users.map((u) => ({
+      name: u.name,
+      email: u.email,
+      passwordHash: hashPasswordScrypt(u.password),
+      role: u.role,
+      department: u.department,
+    })),
+  };
+}
+
 export async function buildGeneratedFiles(config: SapForgeConfig): Promise<GeneratedVirtualFile[]> {
   const [schemaSql, activeTables] = await Promise.all([
     generateSchemaSql(config),
@@ -488,7 +508,10 @@ export async function buildGeneratedFiles(config: SapForgeConfig): Promise<Gener
   ]);
 
   const files: GeneratedVirtualFile[] = [
-    { name: 'erp.config.json', content: JSON.stringify(config, null, 2) + '\n' },
+    {
+      name: 'erp.config.json',
+      content: JSON.stringify(sanitizeConfigForExport(config), null, 2) + '\n',
+    },
     { name: 'db/schema.sql', content: schemaSql },
     { name: 'package.json', content: generatePackageJson(config) },
     { name: 'start.bat', content: generateWindowsBat(config) },
@@ -730,7 +753,7 @@ export async function streamErpZip(config: SapForgeConfig, res: Response): Promi
   res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
   res.setHeader('Cache-Control', 'no-store');
 
-  const archive = archiver('zip', { zlib: { level: 9 } });
+  const archive = new ZipArchive({ zlib: { level: 9 } });
 
   await new Promise<void>((resolve, reject) => {
     archive.on('warning', (err) => {

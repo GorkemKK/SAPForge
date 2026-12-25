@@ -125,6 +125,15 @@ describe('generator & single-source schema', () => {
       expect(String(sqlFile.content)).toBe(expected);
       expect(String(sqlFile.content)).toContain('erp_integrations');
       expect(String(sqlFile.content)).toContain('einvoice_transmissions');
+
+      const cfgFile = files.find((f) => f.name === 'erp.config.json')!;
+      const rawCfgText = String(cfgFile.content);
+      const exportedCfg = JSON.parse(rawCfgText) as {
+        users: Array<{ password?: string; passwordHash?: string }>;
+      };
+      expect(exportedCfg.users[0].password).toBeUndefined();
+      expect(exportedCfg.users[0].passwordHash).toMatch(/^scrypt\$[0-9a-f]{32}\$[0-9a-f]{128}$/);
+      expect(rawCfgText).not.toContain(cfg.users[0].password);
     }
   });
 });
@@ -268,6 +277,20 @@ describe('portal HTTP API, security headers & rate limiting', () => {
       .send({ config: cfg, targetDir: process.platform === 'win32' ? 'C:\\Windows' : '/etc' });
     expect(sysRes.status).toBe(400);
     expect(sysRes.body.error).toBe('INVALID_TARGET_DIR');
+
+    const spoofHostRes = await request(app)
+      .post('/api/install-local')
+      .set('Host', 'evil.example:3001')
+      .send({ config: cfg, targetDir: 'C:\\Temp\\sapforge-test' });
+    expect(spoofHostRes.status).toBe(403);
+    expect(spoofHostRes.body.error).toBe('LOCAL_ONLY');
+
+    const spoofOriginRes = await request(app)
+      .post('/api/install-local')
+      .set('Origin', 'http://evil.example')
+      .send({ config: cfg, targetDir: 'C:\\Temp\\sapforge-test' });
+    expect(spoofOriginRes.status).toBe(403);
+    expect(spoofOriginRes.body.error).toBe('LOCAL_ONLY');
   });
 
   it('isolates sandbox child env from host secrets', () => {

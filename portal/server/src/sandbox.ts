@@ -227,21 +227,17 @@ export async function createSandbox(config: SapForgeConfig): Promise<{
     throw err;
   }
 
-  // Enforce concurrent cap by evicting oldest session(s)
-  while (sessions.size >= SANDBOX_MAX_CONCURRENT) {
-    let oldestId: string | null = null;
-    let oldestTs = Infinity;
-    for (const [id, s] of sessions.entries()) {
-      if (s.lastAccessAt < oldestTs) {
-        oldestTs = s.lastAccessAt;
-        oldestId = id;
-      }
-    }
-    if (oldestId) {
-      destroySandbox(oldestId);
-    } else {
-      break;
-    }
+  reapIdleSandboxes();
+  if (sessions.size >= SANDBOX_MAX_CONCURRENT) {
+    const isEn = config.localization.language === 'en';
+    const err = new Error(
+      isEn
+        ? 'Live sandbox is currently at capacity. Please try again in a few minutes.'
+        : 'Canlı sandbox şu an dolu. Lütfen birkaç dakika sonra tekrar deneyin.'
+    ) as Error & { status?: number; code?: string };
+    err.status = 503;
+    err.code = 'SANDBOX_CAPACITY_FULL';
+    throw err;
   }
 
   const id = `sb_${crypto.randomBytes(4).toString('hex')}`;

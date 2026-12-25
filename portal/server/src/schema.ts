@@ -26,7 +26,7 @@ const customFieldSchema = z
   .object({
     id: z.string().trim().min(1, 'Özel alan ID boş olamaz.'),
     entity: z.enum(['material', 'customer'], {
-      errorMap: () => ({ message: 'Varlık türü material veya customer olmalıdır.' }),
+      message: 'Varlık türü material veya customer olmalıdır.',
     }),
     key: z
       .string()
@@ -43,7 +43,7 @@ const customFieldSchema = z
   .superRefine((field, ctx) => {
     if (field.type === 'select' && (!field.options || field.options.length < 1)) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['options'],
         message: `"${field.label}" seçim alanı için en az 1 seçenek tanımlanmalıdır.`,
       });
@@ -115,7 +115,7 @@ export const sapForgeConfigSchema = z
     const hasAdmin = cfg.users.some((u) => u.role === 'ADMIN');
     if (!hasAdmin) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['users'],
         message: 'Sistemde en az bir ADMIN rolünde kullanıcı bulunmalıdır.',
       });
@@ -126,7 +126,7 @@ export const sapForgeConfigSchema = z
       const normalized = u.email.toLowerCase();
       if (seenEmails.has(normalized)) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           path: ['users', idx, 'email'],
           message: `Tekrarlayan e-posta adresi: ${u.email}`,
         });
@@ -139,7 +139,7 @@ export const sapForgeConfigSchema = z
       const composite = `${f.entity}:${f.key}`;
       if (seenFieldKeys.has(composite)) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           path: ['customFields', idx, 'key'],
           message: `"${f.entity}" varlığında "${f.key}" anahtarı zaten tanımlı.`,
         });

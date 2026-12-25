@@ -46,16 +46,19 @@ async function seedUsers(db, config) {
     const email = String(u.email || '')
       .trim()
       .toLowerCase();
-    if (!email || !u.password) continue;
+    const hasPrehashed =
+      typeof u.passwordHash === 'string' && /^scrypt\$[0-9a-f]+\$[0-9a-f]+$/i.test(u.passwordHash);
+    if (!email || (!hasPrehashed && !u.password)) continue;
     const existing = await db.queryOne('SELECT id FROM users WHERE email = ?', [email]);
     if (existing) continue;
+    const passwordHash = hasPrehashed ? u.passwordHash : hashPassword(u.password);
     await db.execute(
       `INSERT INTO users (name, email, password_hash, role, department, must_change_password, failed_attempts, locked_until, password_changed_at, created_at)
        VALUES (?, ?, ?, ?, ?, ?, 0, NULL, NULL, ?)`,
       [
         u.name || email.split('@')[0],
         email,
-        hashPassword(u.password),
+        passwordHash,
         u.role || 'VIEWER',
         u.department || '',
         mustChange,

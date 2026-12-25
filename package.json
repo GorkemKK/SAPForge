@@ -5,7 +5,7 @@
   "description": "SAPForge — Modüler, sıfır bağımlılıklı ERP oluşturucu ve canlı sandbox platformu",
   "license": "MIT",
   "scripts": {
-    "setup": "npm --prefix erp-template/client install && npm --prefix portal/server install && npm --prefix portal/client install",
+    "setup": "npm install && npm --prefix erp-template/client install && npm --prefix portal/server install && npm --prefix portal/client install",
     "build:erp": "npm --prefix erp-template/client run build",
     "build:portal": "npm --prefix portal/server run build && npm --prefix portal/client run build",
     "build": "npm run build:erp && npm run build:portal",

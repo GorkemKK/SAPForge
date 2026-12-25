@@ -43,6 +43,31 @@ export function isLoopbackAddress(addr: string | undefined): boolean {
   return addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1';
 }
 
+export function isLoopbackHostHeader(host: string | undefined): boolean {
+  if (!host) return false;
+  const trimmed = host.trim().toLowerCase();
+  if (!trimmed) return false;
+  // Accept only localhost, 127.0.0.1, or [::1] with optional :port
+  return /^(localhost|127\.0\.0\.1|\[::1\])(:\d{1,5})?$/.test(trimmed);
+}
+
+export function isLoopbackOriginHeader(origin: string | undefined): boolean {
+  if (!origin || !origin.trim()) return true;
+  try {
+    const parsed = new URL(origin.trim());
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+    const hostname = parsed.hostname.toLowerCase();
+    return (
+      hostname === 'localhost' ||
+      hostname === '127.0.0.1' ||
+      hostname === '[::1]' ||
+      hostname === '::1'
+    );
+  } catch {
+    return false;
+  }
+}
+
 function getAllowedOrigins(override?: string[]): Set<string> {
   const source =
     override ??
@@ -63,10 +88,10 @@ function applySecurityHeaders(_req: Request, res: Response, next: NextFunction):
 }
 
 function formatZodErrors(
-  issues: Array<{ path: Array<string | number>; message: string }>
+  issues: ReadonlyArray<{ path: ReadonlyArray<PropertyKey>; message: string }>
 ): Array<{ path: string; message: string }> {
   return issues.map((issue) => ({
-    path: issue.path.join('.') || 'root',
+    path: issue.path.map(String).join('.') || 'root',
     message: issue.message,
   }));
 }
@@ -408,7 +433,13 @@ export function createApp(deps: AppDeps = {}): Express {
   });
 
   app.post('/api/install-local', async (req: Request, res: Response) => {
-    if (!allowRemoteLocalInstall && !isLoopbackAddress(req.socket.remoteAddress)) {
+    const originHeader = typeof req.headers.origin === 'string' ? req.headers.origin : undefined;
+    if (
+      !allowRemoteLocalInstall &&
+      (!isLoopbackAddress(req.socket.remoteAddress) ||
+        !isLoopbackHostHeader(req.headers.host) ||
+        !isLoopbackOriginHeader(originHeader))
+    ) {
       res.status(403).json({
         ok: false,
         error: 'LOCAL_ONLY',
