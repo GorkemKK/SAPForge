@@ -630,6 +630,255 @@ test('MIRO end-to-end: partial penny drain, 102 guard, aggregated variance split
     ).items.find((i) => i.material_id === matD.id);
     assert.equal(ovD.total_qty, 0);
     assert.equal(ovD.stock_value_minor, 0);
+
+    // --- Scenario D: Exact account reversal when stock is sold -> invoiced -> new GR arrives -> MR8M ---
+    const matE = (
+      await (
+        await fetch(`${baseUrl}/api/mm/materials`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            code: 'MR8M-NEWGR',
+            name: 'New GR isolation test',
+            unit: 'ADET',
+            stock_qty: 0,
+            unit_price: 100,
+            warehouse: '0001',
+          }),
+        })
+      ).json()
+    ).item;
+    const { tb: preETb } = await assertInvariants(baseUrl, headers, 'pre-scenario-d');
+    const preE621 = acctBalMinor(preETb, '621');
+    const preE649 = acctBalMinor(preETb, '649');
+
+    // 10@100 GR -> sell all 10 (621 +1000) -> MIRO 10@150 (621 +500, stock_adj 0) -> new 10@100 GR -> MR8M
+    const grE1 = (
+      await (
+        await fetch(`${baseUrl}/api/mm/material-documents`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            movement_type: '101',
+            items: [
+              { material_id: matE.id, quantity: 10, unit_price: 100, storage_location: '0001' },
+            ],
+          }),
+        })
+      ).json()
+    ).item;
+    await fetch(`${baseUrl}/api/mm/material-documents`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        movement_type: '601',
+        items: [{ material_id: matE.id, quantity: 10, storage_location: '0001' }],
+      }),
+    });
+    const miroE = (
+      await (
+        await fetch(`${baseUrl}/api/mm/vendor-invoices`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            vendor_invoice_no: 'NEWGR-EXP-1',
+            vat_rate: 0,
+            items: [{ mat_doc_item_id: grE1.items[0].id, quantity: 10, unit_price: 150 }],
+          }),
+        })
+      ).json()
+    ).invoice;
+    assert.equal(miroE.items[0].stock_adj_minor, 0);
+    assert.equal(miroE.items[0].pnl_adj_minor, 50000);
+
+    // Subsequent unrelated 10@100 GR arrives
+    await fetch(`${baseUrl}/api/mm/material-documents`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        movement_type: '101',
+        items: [{ material_id: matE.id, quantity: 10, unit_price: 100, storage_location: '0001' }],
+      }),
+    });
+
+    const mr8mE = await fetch(`${baseUrl}/api/mm/vendor-invoices/${miroE.id}/cancel`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ reason: 'Reverse expensive sold invoice' }),
+    });
+    assert.equal(mr8mE.status, 200);
+    const { tb: postETb } = await assertInvariants(baseUrl, headers, 'after-mr8m-newgr-exp');
+    const ovE = (
+      await (await fetch(`${baseUrl}/api/mm/stock-overview`, { headers })).json()
+    ).items.find((i) => i.material_id === matE.id);
+    assert.equal(ovE.total_qty, 10);
+    assert.equal(ovE.stock_value_minor, 100000, 'New GR stock value must remain 1000.00');
+    assert.equal(ovE.map, 100, 'New GR MAP must remain 100.00');
+    assert.equal(acctBalMinor(postETb, '621') - preE621, 100000, '621 delta must be exact 1000.00');
+
+    // Favorable sold-portion reversal (649 exact reversal without touching new GR stock)
+    const grE2 = (
+      await (
+        await fetch(`${baseUrl}/api/mm/material-documents`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            movement_type: '101',
+            items: [
+              { material_id: matE.id, quantity: 10, unit_price: 100, storage_location: '0001' },
+            ],
+          }),
+        })
+      ).json()
+    ).item;
+    await fetch(`${baseUrl}/api/mm/material-documents`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        movement_type: '601',
+        items: [{ material_id: matE.id, quantity: 20, storage_location: '0001' }],
+      }),
+    });
+    const miroE2 = (
+      await (
+        await fetch(`${baseUrl}/api/mm/vendor-invoices`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            vendor_invoice_no: 'NEWGR-FAV-1',
+            vat_rate: 0,
+            items: [{ mat_doc_item_id: grE2.items[0].id, quantity: 10, unit_price: 80 }],
+          }),
+        })
+      ).json()
+    ).invoice;
+    assert.equal(miroE2.items[0].stock_adj_minor, 0);
+    assert.equal(miroE2.items[0].pnl_adj_minor, -20000);
+    // New unrelated 10@100 GR arrives before MR8M
+    await fetch(`${baseUrl}/api/mm/material-documents`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        movement_type: '101',
+        items: [{ material_id: matE.id, quantity: 10, unit_price: 100, storage_location: '0001' }],
+      }),
+    });
+    const mr8mE2 = await fetch(`${baseUrl}/api/mm/vendor-invoices/${miroE2.id}/cancel`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ reason: 'Reverse favorable sold invoice' }),
+    });
+    assert.equal(mr8mE2.status, 200);
+    const { tb: postE2Tb } = await assertInvariants(baseUrl, headers, 'after-mr8m-newgr-fav');
+    const ovE2 = (
+      await (await fetch(`${baseUrl}/api/mm/stock-overview`, { headers })).json()
+    ).items.find((i) => i.material_id === matE.id);
+    assert.equal(ovE2.total_qty, 10);
+    assert.equal(ovE2.stock_value_minor, 100000, 'Unrelated new GR stock must remain 1000.00');
+    assert.equal(ovE2.map, 100);
+    assert.equal(
+      acctBalMinor(postE2Tb, '649'),
+      preE649,
+      '649 must return to exact pre-invoice balance'
+    );
+
+    // --- Scenario E: Single-vendor enforcement (409 MIXED_VENDORS_NOT_ALLOWED / VENDOR_MISMATCH) ---
+    const v1 = (
+      await (
+        await fetch(`${baseUrl}/api/mm/vendors`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ code: 'VEND-1', name: 'Vendor One' }),
+        })
+      ).json()
+    ).item;
+    const v2 = (
+      await (
+        await fetch(`${baseUrl}/api/mm/vendors`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ code: 'VEND-2', name: 'Vendor Two' }),
+        })
+      ).json()
+    ).item;
+    const po1 = (
+      await (
+        await fetch(`${baseUrl}/api/mm/purchase-orders`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            vendor_id: v1.id,
+            vendor_name: v1.name,
+            material_id: matE.id,
+            quantity: 2,
+            unit_price: 100,
+          }),
+        })
+      ).json()
+    ).item;
+    const po2 = (
+      await (
+        await fetch(`${baseUrl}/api/mm/purchase-orders`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            vendor_id: v2.id,
+            vendor_name: v2.name,
+            material_id: matE.id,
+            quantity: 2,
+            unit_price: 100,
+          }),
+        })
+      ).json()
+    ).item;
+    const po1Recv = await (
+      await fetch(`${baseUrl}/api/mm/purchase-orders/${po1.id}/status`, {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({ status: 'RECEIVED' }),
+      })
+    ).json();
+    const po2Recv = await (
+      await fetch(`${baseUrl}/api/mm/purchase-orders/${po2.id}/status`, {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({ status: 'RECEIVED' }),
+      })
+    ).json();
+    const grV1ItemId = po1Recv.materialDocument.items[0].id;
+    const grV2ItemId = po2Recv.materialDocument.items[0].id;
+
+    const { tb: preVendorTb } = await assertInvariants(baseUrl, headers, 'pre-vendor-guards');
+
+    const mixedRes = await fetch(`${baseUrl}/api/mm/vendor-invoices`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        vendor_invoice_no: 'MIXED-1',
+        items: [
+          { mat_doc_item_id: grV1ItemId, quantity: 2, unit_price: 100 },
+          { mat_doc_item_id: grV2ItemId, quantity: 2, unit_price: 100 },
+        ],
+      }),
+    });
+    assert.equal(mixedRes.status, 409);
+    assert.equal((await mixedRes.json()).error, 'MIXED_VENDORS_NOT_ALLOWED');
+
+    const mismatchRes = await fetch(`${baseUrl}/api/mm/vendor-invoices`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        vendor_invoice_no: 'MISMATCH-1',
+        vendor_id: v2.id,
+        items: [{ mat_doc_item_id: grV1ItemId, quantity: 2, unit_price: 100 }],
+      }),
+    });
+    assert.equal(mismatchRes.status, 409);
+    assert.equal((await mismatchRes.json()).error, 'VENDOR_MISMATCH');
+
+    const { tb: postVendorTb } = await assertInvariants(baseUrl, headers, 'post-vendor-guards');
+    assert.equal(acctBalMinor(postVendorTb, '329'), acctBalMinor(preVendorTb, '329'));
+    assert.equal(acctBalMinor(postVendorTb, '320'), acctBalMinor(preVendorTb, '320'));
   } finally {
     await stopServer(proc);
     fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });

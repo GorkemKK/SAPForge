@@ -236,7 +236,8 @@ export async function postVendorInvoice(db, payload = {}, user = null, config = 
 
   return db.transaction(async (tx) => {
     const invoiceNo = await nextNumber(tx, 'VENDOR_INVOICE', fiscalYear);
-    let vendorId = parsePositiveInt(payload.vendor_id);
+    const requestedVendorId = parsePositiveInt(payload.vendor_id);
+    let vendorId = requestedVendorId;
     let vendorName = sanitizeText(payload.vendor_name || '', 200);
     let poId = parsePositiveInt(payload.po_id);
 
@@ -353,16 +354,50 @@ export async function postVendorInvoice(db, payload = {}, user = null, config = 
 
       const priceVarianceMinor = invoiceAmountMinor - grAmountMinor;
 
-      if (grItem.po_id && (!vendorId || !poId)) {
+      let itemVendorId = null;
+      let itemVendorName = '';
+      if (grItem.po_id) {
         const po = await tx.queryOne(
           'SELECT id, vendor_id, vendor_name FROM mm_purchase_orders WHERE id = ?',
           [grItem.po_id]
         );
         if (po) {
           if (!poId) poId = po.id;
-          if (!vendorId && po.vendor_id) vendorId = po.vendor_id;
-          if (!vendorName && po.vendor_name) vendorName = po.vendor_name;
+          if (po.vendor_id) itemVendorId = po.vendor_id;
+          if (po.vendor_name) itemVendorName = po.vendor_name;
         }
+      }
+      if (!itemVendorId && fiEnabled && grDoc.fi_document_id) {
+        const grCreditLine = await tx.queryOne(
+          `SELECT partner_id FROM fi_lines
+           WHERE document_id = ? AND account_code = '329' AND credit_minor > 0
+             AND partner_type = 'VENDOR' AND partner_id IS NOT NULL
+           LIMIT 1`,
+          [grDoc.fi_document_id]
+        );
+        if (grCreditLine?.partner_id) {
+          itemVendorId = grCreditLine.partner_id;
+        }
+      }
+      if (requestedVendorId && itemVendorId && itemVendorId !== requestedVendorId) {
+        throw httpError(
+          409,
+          'VENDOR_MISMATCH',
+          `Item ${idx + 1}: invoice vendor_id (${requestedVendorId}) does not match GR vendor (${itemVendorId})`
+        );
+      }
+      if (vendorId && itemVendorId && itemVendorId !== vendorId) {
+        throw httpError(
+          409,
+          'MIXED_VENDORS_NOT_ALLOWED',
+          'All GR items in a single MIRO invoice must belong to the same vendor'
+        );
+      }
+      if (!vendorId && itemVendorId) {
+        vendorId = itemVendorId;
+      }
+      if (!vendorName && itemVendorName) {
+        vendorName = itemVendorName;
       }
 
       totalGrMinor += grAmountMinor;
@@ -641,8 +676,8 @@ export async function cancelVendorInvoice(db, invoiceId, user = null, reason = '
       }
     }
 
-    // Condition 2: Reverse variance dynamically; NEVER leave ghost value when qty is 0
-    // and route un-reversible portions to 621 / 649 instead of deadlocking with 409.
+    // Reverse ONLY what was originally posted per account (stock_adj_minor & pnl_adj_minor).
+    // Never recalculate pnl_adj_minor against unrelated subsequent goods receipts.
     const byMaterial = new Map();
     for (const it of items) {
       if (!byMaterial.has(it.material_id)) byMaterial.set(it.material_id, []);
@@ -652,22 +687,28 @@ export async function cancelVendorInvoice(db, invoiceId, user = null, reason = '
     const revMaterialAdjs = [];
     for (const [materialId, mItems] of byMaterial.entries()) {
       const totalQty = round2(mItems.reduce((s, l) => s + toNumber(l.quantity, 0), 0));
-      const revVariance = -mItems.reduce((s, l) => s + Number(l.price_variance_minor || 0), 0);
-      if (revVariance === 0) continue;
+      const origStockAdj = mItems.reduce((s, l) => s + Number(l.stock_adj_minor || 0), 0);
+      const origPnlAdj = mItems.reduce((s, l) => s + Number(l.pnl_adj_minor || 0), 0);
+      if (origStockAdj === 0 && origPnlAdj === 0) continue;
 
       const mat = await tx.queryOne('SELECT * FROM mm_materials WHERE id = ?', [materialId]);
       const currentQty = toNumber(mat?.stock_qty, 0);
       const currentValueMinor = Number(mat?.stock_value_minor || 0);
 
+      const targetStockRev = -origStockAdj;
       let revStockAdj = 0;
-      if (currentQty > 0) {
-        const stockRatio = Math.min(1, currentQty / totalQty);
-        revStockAdj = Math.round(revVariance * stockRatio);
-        if (revStockAdj < 0) {
-          revStockAdj = -Math.min(Math.abs(revStockAdj), currentValueMinor);
+      let unappliedStockRev = 0;
+
+      if (targetStockRev !== 0) {
+        if (currentQty > 0) {
+          const stockRatio = Math.min(1, currentQty / totalQty);
+          revStockAdj = Math.round(targetStockRev * stockRatio);
+          if (revStockAdj < 0) {
+            revStockAdj = -Math.min(Math.abs(revStockAdj), currentValueMinor);
+          }
         }
+        unappliedStockRev = targetStockRev - revStockAdj;
       }
-      const revPnlAdj = revVariance - revStockAdj;
 
       if (mat && revStockAdj !== 0) {
         const newValueMinor = Math.max(0, currentValueMinor + revStockAdj);
@@ -683,7 +724,8 @@ export async function cancelVendorInvoice(db, invoiceId, user = null, reason = '
         material_id: materialId,
         code: mat?.code || String(materialId),
         stock_adj_minor: revStockAdj,
-        pnl_adj_minor: revPnlAdj,
+        orig_pnl_adj_minor: origPnlAdj,
+        unapplied_stock_rev_minor: unappliedStockRev,
       });
     }
 
@@ -736,19 +778,34 @@ export async function cancelVendorInvoice(db, invoiceId, user = null, reason = '
             text: `MR8M var ${adj.code}`,
           });
         }
-        if (adj.pnl_adj_minor > 0) {
+        if (adj.orig_pnl_adj_minor > 0) {
           fiLines.push({
             account_code: '621',
-            debit_minor: adj.pnl_adj_minor,
-            credit_minor: 0,
-            text: `MR8M var (pnl) ${adj.code}`,
+            debit_minor: 0,
+            credit_minor: adj.orig_pnl_adj_minor,
+            text: `MR8M rev 621 ${adj.code}`,
           });
-        } else if (adj.pnl_adj_minor < 0) {
+        } else if (adj.orig_pnl_adj_minor < 0) {
           fiLines.push({
             account_code: '649',
+            debit_minor: Math.abs(adj.orig_pnl_adj_minor),
+            credit_minor: 0,
+            text: `MR8M rev 649 ${adj.code}`,
+          });
+        }
+        if (adj.unapplied_stock_rev_minor > 0) {
+          fiLines.push({
+            account_code: '621',
+            debit_minor: adj.unapplied_stock_rev_minor,
+            credit_minor: 0,
+            text: `MR8M unapplied stock var ${adj.code}`,
+          });
+        } else if (adj.unapplied_stock_rev_minor < 0) {
+          fiLines.push({
+            account_code: '621',
             debit_minor: 0,
-            credit_minor: Math.abs(adj.pnl_adj_minor),
-            text: `MR8M fav var (pnl) ${adj.code}`,
+            credit_minor: Math.abs(adj.unapplied_stock_rev_minor),
+            text: `MR8M unapplied stock var ${adj.code}`,
           });
         }
       }
