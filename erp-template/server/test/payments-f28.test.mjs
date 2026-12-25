@@ -1,15 +1,13 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import fs from 'node:fs';
 import net from 'node:net';
-import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { createDbAdapter } from '../db/adapter.mjs';
 import { ensureSchema } from '../db/schema.mjs';
 import { toMinor } from '../services/ledger.mjs';
 import { postIncomingPayment, reversePayment } from '../services/payments.mjs';
+import { createTestDb, createTestServerContext } from './db-test-helper.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SERVER_SCRIPT = path.resolve(__dirname, '../server.mjs');
@@ -64,16 +62,10 @@ function acctBalMinor(tb, code) {
 }
 
 test('F-28 incoming payments: partial receipts, overpayment guard, reversal and VF11 payment guard', async () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sapforge-f28-'));
-  const dataDir = path.join(tmpDir, 'data');
-  const configPath = path.join(tmpDir, 'erp.config.json');
   const port = await getFreePort();
   const baseUrl = `http://127.0.0.1:${port}`;
-
-  fs.mkdirSync(dataDir, { recursive: true });
-  fs.writeFileSync(
-    configPath,
-    JSON.stringify({
+  const ctx = await createTestServerContext(
+    {
       company: {
         name: 'PayTestCo',
         slug: 'pay-test',
@@ -96,24 +88,17 @@ test('F-28 incoming payments: partial receipts, overpayment guard, reversal and 
         },
       ],
       deployment: {
-        dbType: 'sqlite',
         targetOs: 'both',
         port,
         includeDemoData: false,
         appTitle: 'Pay Test ERP',
       },
-    })
+    },
+    { prefix: 'sapforge-f28-', port }
   );
 
   const proc = spawn(process.execPath, [SERVER_SCRIPT], {
-    env: {
-      ...process.env,
-      PORT: String(port),
-      DB_TYPE: 'sqlite',
-      ERP_SANDBOX: '1',
-      ERP_CONFIG_PATH: configPath,
-      ERP_DATA_DIR: dataDir,
-    },
+    env: ctx.env,
     stdio: 'ignore',
   });
 
@@ -260,20 +245,20 @@ test('F-28 incoming payments: partial receipts, overpayment guard, reversal and 
     assert.equal(acctBalMinor(finalTb, '120'), pre120);
   } finally {
     await stopServer(proc);
-    fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    await ctx.cleanup();
   }
 });
 
-test('F-28 migration: upgrading pre-031 SQLite DB expands fi_documents CHECK and supports DZ payments', async () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sf-f28-mig-'));
-  const prevDataDir = process.env.ERP_DATA_DIR;
-  process.env.ERP_DATA_DIR = tmpDir;
+test('F-28 migration: upgrading pre-031 DB expands fi_documents CHECK and supports DZ payments', async () => {
   const cfg = {
     company: { name: 'MigCo', slug: 'mig-co', companyCode: '1000', sector: 'Test' },
     localization: { language: 'en', currency: 'TRY', vatRate: 20 },
     modules: ['MM', 'SD', 'FI'],
   };
-  const db = await createDbAdapter(cfg);
+  const { db, dbType, cleanup } = await createTestDb(cfg);
+  const isPg = dbType === 'postgres';
+  const pk = isPg ? 'SERIAL PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
+  const minor = isPg ? 'BIGINT' : 'INTEGER';
   try {
     // Create pre-021/031 fi_documents and sd_invoices tables manually, then run ensureSchema
     await db.execRaw(`
@@ -286,7 +271,7 @@ test('F-28 migration: upgrading pre-031 SQLite DB expands fi_documents CHECK and
       );
       INSERT INTO fi_accounts VALUES ('102','Bankalar','Banks','ASSET',1), ('120','Alıcılar','AR','ASSET',1);
       CREATE TABLE fi_documents (
-        id INTEGER PRIMARY KEY AUTOINCREMENT, doc_no TEXT NOT NULL UNIQUE,
+        id ${pk}, doc_no TEXT NOT NULL UNIQUE,
         fiscal_year INTEGER NOT NULL, period INTEGER NOT NULL,
         doc_type TEXT NOT NULL CHECK (doc_type IN ('SA','DR','KR','WE','WA','RV')),
         posting_date TEXT NOT NULL, document_date TEXT NOT NULL,
@@ -296,12 +281,12 @@ test('F-28 migration: upgrading pre-031 SQLite DB expands fi_documents CHECK and
         created_by TEXT DEFAULT '', created_at TEXT NOT NULL
       );
       CREATE TABLE fi_lines (
-        id INTEGER PRIMARY KEY AUTOINCREMENT, document_id INTEGER NOT NULL, line_no INTEGER NOT NULL,
-        account_code TEXT NOT NULL, debit_minor INTEGER NOT NULL DEFAULT 0, credit_minor INTEGER NOT NULL DEFAULT 0,
+        id ${pk}, document_id INTEGER NOT NULL, line_no INTEGER NOT NULL,
+        account_code TEXT NOT NULL, debit_minor ${minor} NOT NULL DEFAULT 0, credit_minor ${minor} NOT NULL DEFAULT 0,
         partner_type TEXT NULL, partner_id INTEGER NULL, text TEXT DEFAULT ''
       );
       CREATE TABLE sd_invoices (
-        id INTEGER PRIMARY KEY AUTOINCREMENT, invoice_no TEXT NOT NULL UNIQUE, uuid TEXT NOT NULL,
+        id ${pk}, invoice_no TEXT NOT NULL UNIQUE, uuid TEXT NOT NULL,
         order_id INTEGER NULL, order_no TEXT DEFAULT '', customer_id INTEGER NULL,
         customer_name TEXT NOT NULL, customer_tax_id TEXT DEFAULT '', customer_address TEXT DEFAULT '',
         items_json TEXT DEFAULT '[]', subtotal REAL DEFAULT 0, vat_rate REAL DEFAULT 20,
@@ -330,24 +315,15 @@ test('F-28 migration: upgrading pre-031 SQLite DB expands fi_documents CHECK and
     const rev = await reversePayment(db, paid.payment.id, { id: null, name: 'Test' }, 'undo', cfg);
     assert.equal(rev.invoice.payment_status, 'OPEN');
   } finally {
-    await db.close();
-    if (prevDataDir === undefined) delete process.env.ERP_DATA_DIR;
-    else process.env.ERP_DATA_DIR = prevDataDir;
-    fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    await cleanup();
   }
 });
 
 test('FB03 reverse guard blocks DZ/DR/WE/WA, allows MANUAL, and F-28 guards concurrent payments', async () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sapforge-fb03-guard-'));
-  const dataDir = path.join(tmpDir, 'data');
-  const configPath = path.join(tmpDir, 'erp.config.json');
   const port = await getFreePort();
   const baseUrl = `http://127.0.0.1:${port}`;
-
-  fs.mkdirSync(dataDir, { recursive: true });
-  fs.writeFileSync(
-    configPath,
-    JSON.stringify({
+  const ctx = await createTestServerContext(
+    {
       company: {
         name: 'GuardCo',
         slug: 'guard-co',
@@ -370,24 +346,17 @@ test('FB03 reverse guard blocks DZ/DR/WE/WA, allows MANUAL, and F-28 guards conc
         },
       ],
       deployment: {
-        dbType: 'sqlite',
         targetOs: 'both',
         port,
         includeDemoData: false,
         appTitle: 'Guard ERP',
       },
-    })
+    },
+    { prefix: 'sapforge-fb03-guard-', port }
   );
 
   const proc = spawn(process.execPath, [SERVER_SCRIPT], {
-    env: {
-      ...process.env,
-      PORT: String(port),
-      DB_TYPE: 'sqlite',
-      ERP_SANDBOX: '1',
-      ERP_CONFIG_PATH: configPath,
-      ERP_DATA_DIR: dataDir,
-    },
+    env: ctx.env,
     stdio: 'ignore',
   });
 
@@ -551,6 +520,6 @@ test('FB03 reverse guard blocks DZ/DR/WE/WA, allows MANUAL, and F-28 guards conc
     assert.equal((await revManual.json()).item.doc_type, 'RV');
   } finally {
     await stopServer(proc);
-    fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    await ctx.cleanup();
   }
 });

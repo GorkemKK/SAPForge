@@ -1,16 +1,14 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import fs from 'node:fs';
 import net from 'node:net';
-import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { createDbAdapter } from '../db/adapter.mjs';
 import { ensureSchema } from '../db/schema.mjs';
 import { cancelMaterialDocument, seedStorageLocations } from '../services/inventory.mjs';
 import { postDocument, seedAccounts, toMinor } from '../services/ledger.mjs';
 import { listOpenPayables, postOutgoingPayment, reversePayment } from '../services/payments.mjs';
+import { createTestDb, createTestServerContext } from './db-test-helper.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SERVER_SCRIPT = path.resolve(__dirname, '../server.mjs');
@@ -80,16 +78,10 @@ async function assertInvariants(baseUrl, headers, label) {
 }
 
 test('F-53 full P2P cycle: PO -> 101 -> MIRO -> partial & concurrent KZ payments -> reversals -> zero 329/320', async () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sapforge-f53-'));
-  const dataDir = path.join(tmpDir, 'data');
-  const configPath = path.join(tmpDir, 'erp.config.json');
   const port = await getFreePort();
   const baseUrl = `http://127.0.0.1:${port}`;
-
-  fs.mkdirSync(dataDir, { recursive: true });
-  fs.writeFileSync(
-    configPath,
-    JSON.stringify({
+  const ctx = await createTestServerContext(
+    {
       company: {
         name: 'F53Co',
         slug: 'f53-co',
@@ -112,24 +104,17 @@ test('F-53 full P2P cycle: PO -> 101 -> MIRO -> partial & concurrent KZ payments
         },
       ],
       deployment: {
-        dbType: 'sqlite',
         targetOs: 'both',
         port,
         includeDemoData: false,
         appTitle: 'F53 ERP',
       },
-    })
+    },
+    { prefix: 'sapforge-f53-', port }
   );
 
   const proc = spawn(process.execPath, [SERVER_SCRIPT], {
-    env: {
-      ...process.env,
-      PORT: String(port),
-      DB_TYPE: 'sqlite',
-      ERP_SANDBOX: '1',
-      ERP_CONFIG_PATH: configPath,
-      ERP_DATA_DIR: dataDir,
-    },
+    env: ctx.env,
     stdio: 'ignore',
   });
 
@@ -336,19 +321,16 @@ test('F-53 full P2P cycle: PO -> 101 -> MIRO -> partial & concurrent KZ payments
     assert.equal(finalRecon.total_stock_value_minor, 0);
   } finally {
     await stopServer(proc);
-    fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    await ctx.cleanup();
   }
 });
 
 test('F-53 legacy 320: concurrent payment burst serialized inside tx and 102 guard enforced', async () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sapforge-f53-leg-'));
-  const prevDir = process.env.ERP_DATA_DIR;
-  process.env.ERP_DATA_DIR = tmpDir;
   const cfg = {
     modules: ['MM', 'FI'],
     localization: { language: 'en', currency: 'TRY', vatRate: 20 },
   };
-  const db = await createDbAdapter(cfg);
+  const { db, cleanup } = await createTestDb(cfg);
   try {
     await ensureSchema(db, cfg);
     await seedAccounts(db);
@@ -447,9 +429,6 @@ test('F-53 legacy 320: concurrent payment burst serialized inside tx and 102 gua
     );
     assert.equal(revGr.movement_type, '102');
   } finally {
-    await db.close();
-    if (prevDir === undefined) delete process.env.ERP_DATA_DIR;
-    else process.env.ERP_DATA_DIR = prevDir;
-    fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    await cleanup();
   }
 });

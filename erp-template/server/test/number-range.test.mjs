@@ -1,17 +1,12 @@
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import test from 'node:test';
-import { createDbAdapter } from '../db/adapter.mjs';
 import { ensureSchema } from '../db/schema.mjs';
 import { nextNumber } from '../services/number-range.mjs';
+import { createTestDb } from './db-test-helper.mjs';
 
 test('number-range: sequential formatting and 50 concurrent calls with zero duplicates', async () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sf-nr-'));
-  process.env.ERP_DATA_DIR = tmpDir;
   const config = { modules: [] };
-  const db = await createDbAdapter(config);
+  const { db, cleanup } = await createTestDb(config);
   try {
     await ensureSchema(db, config);
 
@@ -47,8 +42,6 @@ test('number-range: sequential formatting and 50 concurrent calls with zero dupl
     assert.ok(unique.has('0100000001'));
     assert.ok(unique.has('0100000050'));
   } finally {
-    await db.close();
-    delete process.env.ERP_DATA_DIR;
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    await cleanup();
   }
 });

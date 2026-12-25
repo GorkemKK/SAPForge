@@ -43,3 +43,45 @@ jobs:
 
       - name: Run end-to-end smoke test
         run: npm run smoke
+
+  postgres:
+    name: ubuntu-latest / Node 24.x / PostgreSQL 16
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: sapforge
+          POSTGRES_PASSWORD: sapforge_test_password
+          POSTGRES_DB: sapforge_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U sapforge -d sapforge_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24.x
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24.x'
+
+      - name: Install root tooling dependencies
+        run: npm install
+
+      - name: Install subproject dependencies
+        run: npm run setup
+
+      - name: Install PostgreSQL driver (CI only, keeps server zero-dep)
+        run: npm --prefix erp-template/server install --no-save pg
+
+      - name: Run ERP test suite against PostgreSQL 16
+        env:
+          DB_TYPE: postgres
+          DATABASE_URL: postgres://sapforge:sapforge_test_password@127.0.0.1:5432/sapforge_test
+        run: npm --prefix erp-template/server test

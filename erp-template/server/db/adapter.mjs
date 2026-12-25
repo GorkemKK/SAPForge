@@ -72,7 +72,7 @@ function ensureReturningId(sql) {
   if (!isInsert) return trimmed;
   if (/\bRETURNING\b/i.test(trimmed)) return trimmed;
   if (/\bON\s+CONFLICT\b/i.test(trimmed) && /\bDO\s+NOTHING\b/i.test(trimmed)) return trimmed;
-  return trimmed.replace(/;\s*$/, '') + ' RETURNING id';
+  return trimmed.replace(/;\s*$/, '') + ' RETURNING *';
 }
 
 function makePgClientAdapter(client, depth = 1) {
@@ -137,6 +137,11 @@ export async function createDbAdapter(config) {
       throw new Error('PostgreSQL selected but DATABASE_URL environment variable is not set.');
     }
 
+    const pgSchema = (process.env.PG_SCHEMA || '').trim();
+    if (pgSchema && !/^[a-z_][a-z0-9_]*$/i.test(pgSchema)) {
+      throw new Error(`Invalid PG_SCHEMA identifier: "${pgSchema}"`);
+    }
+
     let pgModule;
     try {
       pgModule = await import('pg');
@@ -154,7 +159,10 @@ export async function createDbAdapter(config) {
     }
 
     const Pool = pgDefault.Pool || pgModule.Pool;
-    const pool = new Pool({ connectionString });
+    const pool = new Pool({
+      connectionString,
+      ...(pgSchema ? { options: `-c search_path=${pgSchema}` } : {}),
+    });
     await pool.query('SELECT 1');
 
     return {

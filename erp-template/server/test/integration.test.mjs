@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import fs from 'node:fs';
 import net from 'node:net';
-import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { createTestServerContext } from './db-test-helper.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SERVER_DIR = path.resolve(__dirname, '..');
@@ -36,14 +35,11 @@ async function waitForHealth(baseUrl, timeoutMs = 10000) {
   throw new Error(`Server at ${baseUrl} did not become healthy`);
 }
 
-function startServer(port, cfgPath, dataDir, extraEnv = {}) {
+function startServer(env, extraEnv = {}) {
   const proc = spawn(process.execPath, [SERVER_ENTRY], {
     cwd: SERVER_DIR,
     env: {
-      ...process.env,
-      PORT: String(port),
-      ERP_CONFIG_PATH: cfgPath,
-      ERP_DATA_DIR: dataDir,
+      ...env,
       LOG_LEVEL: 'silent',
       ...extraEnv,
     },
@@ -72,9 +68,6 @@ async function stopServer(proc) {
 }
 
 test('integration: full SAPForge 1.0 lifecycle, security, MM/FI/SD integration, restart idempotency', async () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sf-int-'));
-  const cfgPath = path.join(tmpDir, 'erp.config.json');
-  const dataDir = path.join(tmpDir, 'data');
   const port = await getFreePort();
   const baseUrl = `http://127.0.0.1:${port}`;
 
@@ -108,16 +101,19 @@ test('integration: full SAPForge 1.0 lifecycle, security, MM/FI/SD integration, 
       },
     ],
     deployment: {
-      dbType: 'sqlite',
       targetOs: 'both',
       port,
       includeDemoData: true,
       appTitle: 'Int ERP',
     },
   };
-  fs.writeFileSync(cfgPath, JSON.stringify(config, null, 2));
+  const ctx = await createTestServerContext(config, {
+    prefix: 'sf-int-',
+    port,
+    env: { ERP_SANDBOX: '0' },
+  });
 
-  let proc = startServer(port, cfgPath, dataDir, { ERP_SANDBOX: '0' });
+  let proc = startServer(ctx.env, { ERP_SANDBOX: '0' });
   try {
     await waitForHealth(baseUrl);
 
@@ -329,7 +325,7 @@ test('integration: full SAPForge 1.0 lifecycle, security, MM/FI/SD integration, 
       await (await fetch(`${baseUrl}/api/fi/documents`, { headers: authHeaders })).json()
     ).items.length;
     await stopServer(proc);
-    proc = startServer(port, cfgPath, dataDir, { ERP_SANDBOX: '0' });
+    proc = startServer(ctx.env, { ERP_SANDBOX: '0' });
     await waitForHealth(baseUrl);
     const afterDocs = (
       await (await fetch(`${baseUrl}/api/fi/documents`, { headers: authHeaders })).json()
@@ -337,20 +333,15 @@ test('integration: full SAPForge 1.0 lifecycle, security, MM/FI/SD integration, 
     assert.equal(afterDocs, beforeDocs, 'Restart must be strictly idempotent');
   } finally {
     await stopServer(proc);
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    await ctx.cleanup();
   }
 });
 
 test('integration: MODULE_DISABLED returns 403 for disabled modules', async () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sf-mod-'));
-  const cfgPath = path.join(tmpDir, 'erp.config.json');
-  const dataDir = path.join(tmpDir, 'data');
   const port = await getFreePort();
   const baseUrl = `http://127.0.0.1:${port}`;
-
-  fs.writeFileSync(
-    cfgPath,
-    JSON.stringify({
+  const ctx = await createTestServerContext(
+    {
       company: {
         name: 'MM Only Co',
         slug: 'mmo',
@@ -373,16 +364,16 @@ test('integration: MODULE_DISABLED returns 403 for disabled modules', async () =
         },
       ],
       deployment: {
-        dbType: 'sqlite',
         targetOs: 'both',
         port,
         includeDemoData: false,
         appTitle: 'MM ERP',
       },
-    })
+    },
+    { prefix: 'sf-mod-', port, env: { ERP_SANDBOX: '1' } }
   );
 
-  const proc = startServer(port, cfgPath, dataDir, { ERP_SANDBOX: '1' });
+  const proc = startServer(ctx.env, { ERP_SANDBOX: '1' });
   try {
     await waitForHealth(baseUrl);
     const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
@@ -400,6 +391,6 @@ test('integration: MODULE_DISABLED returns 403 for disabled modules', async () =
     assert.equal((await fiRes.json()).error, 'MODULE_DISABLED');
   } finally {
     await stopServer(proc);
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    await ctx.cleanup();
   }
 });

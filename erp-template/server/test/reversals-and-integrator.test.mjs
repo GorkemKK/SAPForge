@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
-import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { createTestServerContext } from './db-test-helper.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SERVER_DIR = path.resolve(__dirname, '..');
@@ -57,9 +56,6 @@ async function stopServer(proc) {
 }
 
 test('reversals & integrator: DRY_RUN, WEBHOOK mock, SSRF guard, PUT edits, PO revert, SD revert/VF11, WO reopen, HR leave revert', async () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sf-v13-'));
-  const cfgPath = path.join(tmpDir, 'erp.config.json');
-  const dataDir = path.join(tmpDir, 'data');
   const port = await getFreePort();
   const baseUrl = `http://127.0.0.1:${port}`;
 
@@ -85,9 +81,8 @@ test('reversals & integrator: DRY_RUN, WEBHOOK mock, SSRF guard, PUT edits, PO r
   const webhookPort = webhookSrv.address().port;
   const webhookUrl = `http://127.0.0.1:${webhookPort}/einvoice`;
 
-  fs.writeFileSync(
-    cfgPath,
-    JSON.stringify({
+  const ctx = await createTestServerContext(
+    {
       company: {
         name: 'V13 Test A.Ş.',
         slug: 'v13-test',
@@ -110,26 +105,19 @@ test('reversals & integrator: DRY_RUN, WEBHOOK mock, SSRF guard, PUT edits, PO r
         },
       ],
       deployment: {
-        dbType: 'sqlite',
         targetOs: 'both',
         port,
         includeDemoData: true,
         appTitle: 'V13 ERP',
       },
-    })
+    },
+    { prefix: 'sf-v13-', port, env: { LOG_LEVEL: 'silent' } }
   );
 
   // First test WITHOUT ALLOW_LOCAL_WEBHOOK to verify SSRF + HTTPS enforcement
   let proc = spawn(process.execPath, [SERVER_ENTRY], {
     cwd: SERVER_DIR,
-    env: {
-      ...process.env,
-      PORT: String(port),
-      ERP_CONFIG_PATH: cfgPath,
-      ERP_DATA_DIR: dataDir,
-      ERP_SANDBOX: '1',
-      LOG_LEVEL: 'silent',
-    },
+    env: ctx.env,
     stdio: ['ignore', 'pipe', 'pipe'],
   });
 
@@ -477,13 +465,8 @@ test('reversals & integrator: DRY_RUN, WEBHOOK mock, SSRF guard, PUT edits, PO r
     proc = spawn(process.execPath, [SERVER_ENTRY], {
       cwd: SERVER_DIR,
       env: {
-        ...process.env,
-        PORT: String(port),
-        ERP_CONFIG_PATH: cfgPath,
-        ERP_DATA_DIR: dataDir,
-        ERP_SANDBOX: '1',
+        ...ctx.env,
         ALLOW_LOCAL_WEBHOOK: '1',
-        LOG_LEVEL: 'silent',
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -553,6 +536,6 @@ test('reversals & integrator: DRY_RUN, WEBHOOK mock, SSRF guard, PUT edits, PO r
   } finally {
     await stopServer(proc);
     await new Promise((resolve) => webhookSrv.close(resolve));
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    await ctx.cleanup();
   }
 });

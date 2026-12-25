@@ -1,13 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import fs from 'node:fs';
 import net from 'node:net';
-import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { createDbAdapter } from '../db/adapter.mjs';
 import { ensureSchema } from '../db/schema.mjs';
+import { createTestDb, createTestServerContext } from './db-test-helper.mjs';
 import {
   cancelMaterialDocument,
   getInventoryLedgerReconciliation,
@@ -93,16 +91,10 @@ async function assertLedgerAndStockMatch(baseUrl, headers, label) {
 }
 
 test('accounting integrity: full P2P/O2C cycles, MAP reversals, penny drain, 102 guards and reconciliation', async () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sapforge-acct-'));
-  const dataDir = path.join(tmpDir, 'data');
-  const configPath = path.join(tmpDir, 'erp.config.json');
   const port = await getFreePort();
   const baseUrl = `http://127.0.0.1:${port}`;
-
-  fs.mkdirSync(dataDir, { recursive: true });
-  fs.writeFileSync(
-    configPath,
-    JSON.stringify({
+  const ctx = await createTestServerContext(
+    {
       company: {
         name: 'AcctTestCo',
         slug: 'acct-test',
@@ -125,24 +117,17 @@ test('accounting integrity: full P2P/O2C cycles, MAP reversals, penny drain, 102
         },
       ],
       deployment: {
-        dbType: 'sqlite',
         targetOs: 'both',
         port,
         includeDemoData: true,
         appTitle: 'Acct Test ERP',
       },
-    })
+    },
+    { prefix: 'sapforge-acct-', port }
   );
 
   const proc = spawn(process.execPath, [SERVER_SCRIPT], {
-    env: {
-      ...process.env,
-      PORT: String(port),
-      DB_TYPE: 'sqlite',
-      ERP_SANDBOX: '1',
-      ERP_CONFIG_PATH: configPath,
-      ERP_DATA_DIR: dataDir,
-    },
+    env: ctx.env,
     stdio: 'ignore',
   });
 
@@ -482,22 +467,19 @@ test('accounting integrity: full P2P/O2C cycles, MAP reversals, penny drain, 102
     await assertLedgerAndStockMatch(baseUrl, headers, 'after-zero-102-guard');
   } finally {
     await stopServer(proc);
-    fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    await ctx.cleanup();
   }
 });
 
 test('accounting integrity: legacy stock_value_minor backfill & read-only mismatch report', async () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sf-acct-legacy-'));
-  const prevDataDir = process.env.ERP_DATA_DIR;
-  process.env.ERP_DATA_DIR = tmpDir;
   const cfg = {
     company: { name: 'LegacyTest', slug: 'legacy-test', companyCode: '1000', sector: 'Test' },
     localization: { language: 'en', currency: 'TRY', vatRate: 20 },
     modules: ['MM', 'FI'],
     users: [{ name: 'Admin', email: 'a@b.c', password: 'Password123!', role: 'ADMIN' }],
-    deployment: { dbType: 'sqlite', includeDemoData: false },
+    deployment: { includeDemoData: false },
   };
-  const db = await createDbAdapter(cfg);
+  const { db, cleanup } = await createTestDb(cfg);
   try {
     await ensureSchema(db, cfg);
     await seedAccounts(db);
@@ -546,9 +528,6 @@ test('accounting integrity: legacy stock_value_minor backfill & read-only mismat
     assert.equal(tb.totals.debit_minor, tb.totals.credit_minor);
     assert.equal(toMinor(500), 50000);
   } finally {
-    await db.close();
-    if (prevDataDir === undefined) delete process.env.ERP_DATA_DIR;
-    else process.env.ERP_DATA_DIR = prevDataDir;
-    fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    await cleanup();
   }
 });

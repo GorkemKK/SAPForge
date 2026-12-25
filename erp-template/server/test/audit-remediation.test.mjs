@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { getAppSecret, verifyToken } from '../auth.mjs';
 import { buildInvoiceUblXml } from '../services/einvoice-ubl.mjs';
 import { validateIntegratorUrl } from '../services/einvoice-integrator.mjs';
+import { createTestServerContext } from './db-test-helper.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SERVER_DIR = path.resolve(__dirname, '..');
@@ -61,6 +62,7 @@ async function stopServer(proc) {
 
 test('audit unit: verifyToken rejects non-HS256 alg even with valid HMAC', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sf-alg-'));
+  const prevDataDir = process.env.ERP_DATA_DIR;
   process.env.ERP_DATA_DIR = tmpDir;
   try {
     const secret = getAppSecret();
@@ -74,7 +76,8 @@ test('audit unit: verifyToken rejects non-HS256 alg even with valid HMAC', () =>
       .digest('base64url');
     assert.equal(verifyToken(`${header}.${payload}.${sig}`), null);
   } finally {
-    delete process.env.ERP_DATA_DIR;
+    if (prevDataDir === undefined) delete process.env.ERP_DATA_DIR;
+    else process.env.ERP_DATA_DIR = prevDataDir;
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
@@ -159,15 +162,10 @@ test('audit unit: multi-line UBL-TR 1.2 VAT totals reconcile 0.01 residue with i
 });
 
 test('audit integration: RBAC, 413 body limit, XFF ignored, qty validation, WO status guard, MMBE sync', async () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sf-aud-'));
-  const cfgPath = path.join(tmpDir, 'erp.config.json');
-  const dataDir = path.join(tmpDir, 'data');
   const port = await getFreePort();
   const baseUrl = `http://127.0.0.1:${port}`;
-
-  fs.writeFileSync(
-    cfgPath,
-    JSON.stringify({
+  const ctx = await createTestServerContext(
+    {
       company: {
         name: 'Audit Test A.Ş.',
         slug: 'audit-test',
@@ -204,25 +202,18 @@ test('audit integration: RBAC, 413 body limit, XFF ignored, qty validation, WO s
         },
       ],
       deployment: {
-        dbType: 'sqlite',
         targetOs: 'both',
         port,
         includeDemoData: true,
         appTitle: 'Audit ERP',
       },
-    })
+    },
+    { prefix: 'sf-aud-', port, env: { LOG_LEVEL: 'silent' } }
   );
 
   const proc = spawn(process.execPath, [SERVER_ENTRY], {
     cwd: SERVER_DIR,
-    env: {
-      ...process.env,
-      PORT: String(port),
-      ERP_CONFIG_PATH: cfgPath,
-      ERP_DATA_DIR: dataDir,
-      ERP_SANDBOX: '1',
-      LOG_LEVEL: 'silent',
-    },
+    env: ctx.env,
     stdio: ['ignore', 'pipe', 'pipe'],
   });
 
@@ -416,6 +407,6 @@ test('audit integration: RBAC, 413 body limit, XFF ignored, qty validation, WO s
     assert.ok(got429, 'X-Forwarded-For must not bypass rate limiter when TRUST_PROXY != 1');
   } finally {
     await stopServer(proc);
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    await ctx.cleanup();
   }
 });

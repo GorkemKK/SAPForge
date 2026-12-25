@@ -1,10 +1,7 @@
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import test from 'node:test';
-import { createDbAdapter } from '../db/adapter.mjs';
 import { ensureSchema } from '../db/schema.mjs';
+import { createTestDb } from './db-test-helper.mjs';
 import {
   cancelMaterialDocument,
   computeMovingAveragePrice,
@@ -18,13 +15,11 @@ test('inventory: MAP calculation, 101/311/201 posting, insufficient stock (409),
   assert.equal(computeMovingAveragePrice(10, 100, 10, 200), 150);
   assert.equal(computeMovingAveragePrice(0, 0, 5, 42.5), 42.5);
 
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sf-inv-'));
-  process.env.ERP_DATA_DIR = tmpDir;
   const config = {
     modules: ['MM', 'FI'],
     localization: { language: 'tr', currency: 'TRY', vatRate: 20 },
   };
-  const db = await createDbAdapter(config);
+  const { db, cleanup } = await createTestDb(config);
   try {
     await ensureSchema(db, config);
     await seedAccounts(db);
@@ -129,8 +124,6 @@ test('inventory: MAP calculation, 101/311/201 posting, insufficient stock (409),
     assert.equal(entry.locations.find((l) => l.storage_location === '0001').quantity, 5);
     assert.equal(entry.locations.find((l) => l.storage_location === '0002').quantity, 5);
   } finally {
-    await db.close();
-    delete process.env.ERP_DATA_DIR;
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    await cleanup();
   }
 });

@@ -1,10 +1,7 @@
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import test from 'node:test';
-import { createDbAdapter } from '../db/adapter.mjs';
 import { ensureSchema } from '../db/schema.mjs';
+import { createTestDb } from './db-test-helper.mjs';
 import {
   getTrialBalance,
   postDocument,
@@ -13,13 +10,11 @@ import {
 } from '../services/ledger.mjs';
 
 test('ledger: balanced post, unbalanced (422), invalid account (422), reversal & double reversal (409)', async () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sf-ledger-'));
-  process.env.ERP_DATA_DIR = tmpDir;
   const config = {
     modules: ['FI'],
     localization: { language: 'tr', currency: 'TRY', vatRate: 20 },
   };
-  const db = await createDbAdapter(config);
+  const { db, cleanup } = await createTestDb(config);
   try {
     await ensureSchema(db, config);
     await seedAccounts(db);
@@ -102,8 +97,6 @@ test('ledger: balanced post, unbalanced (422), invalid account (422), reversal &
       assert.equal(row.balance, 0);
     }
   } finally {
-    await db.close();
-    delete process.env.ERP_DATA_DIR;
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    await cleanup();
   }
 });

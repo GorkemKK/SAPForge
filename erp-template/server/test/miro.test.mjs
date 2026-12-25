@@ -1,13 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import fs from 'node:fs';
 import net from 'node:net';
-import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { createDbAdapter } from '../db/adapter.mjs';
 import { ensureSchema } from '../db/schema.mjs';
+import { createTestDb, createTestServerContext } from './db-test-helper.mjs';
 import {
   cancelMaterialDocument,
   getInventoryLedgerReconciliation,
@@ -86,33 +84,29 @@ async function assertInvariants(baseUrl, headers, label) {
 
 test('MIRO migrations: FI-disabled install and legacy 320 backfill + paid legacy 102 guard', async () => {
   // 1. MM-only install (FI disabled) must NOT fail on fi_lines reference
-  const mmDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sf-miro-mm-'));
-  const prevDir = process.env.ERP_DATA_DIR;
-  process.env.ERP_DATA_DIR = mmDir;
   const mmCfg = { modules: ['MM'], localization: { language: 'en', currency: 'TRY', vatRate: 20 } };
-  const mmDb = await createDbAdapter(mmCfg);
+  const mmTest = await createTestDb(mmCfg);
+  const mmDb = mmTest.db;
   try {
     await ensureSchema(mmDb, mmCfg);
     await seedStorageLocations(mmDb);
     const tables = await mmDb.queryAll(
-      "SELECT name FROM sqlite_master WHERE type='table' AND name='mm_vendor_invoices'"
+      mmDb.dbType === 'postgres'
+        ? "SELECT table_name AS name FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = 'mm_vendor_invoices'"
+        : "SELECT name FROM sqlite_master WHERE type='table' AND name='mm_vendor_invoices'"
     );
     assert.equal(tables.length, 1);
   } finally {
-    await mmDb.close();
-    if (prevDir === undefined) delete process.env.ERP_DATA_DIR;
-    else process.env.ERP_DATA_DIR = prevDir;
-    fs.rmSync(mmDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    await mmTest.cleanup();
   }
 
   // 2. Legacy 101->320 backfill via 033 + MIRO rejection + paid legacy 102 guard
-  const legDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sf-miro-leg-'));
-  process.env.ERP_DATA_DIR = legDir;
   const legCfg = {
     modules: ['MM', 'FI'],
     localization: { language: 'en', currency: 'TRY', vatRate: 20 },
   };
-  const legDb = await createDbAdapter(legCfg);
+  const legTest = await createTestDb(legCfg);
+  const legDb = legTest.db;
   try {
     // Run full schema first, then simulate pre-033 legacy 101->320 record
     await ensureSchema(legDb, legCfg);
@@ -222,24 +216,15 @@ test('MIRO migrations: FI-disabled install and legacy 320 backfill + paid legacy
     assert.equal(typeof postMaterialDocument, 'function');
     assert.equal(typeof cancelVendorInvoice, 'function');
   } finally {
-    await legDb.close();
-    if (prevDir === undefined) delete process.env.ERP_DATA_DIR;
-    else process.env.ERP_DATA_DIR = prevDir;
-    fs.rmSync(legDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    await legTest.cleanup();
   }
 });
 
 test('MIRO end-to-end: partial penny drain, 102 guard, aggregated variance split and MR8M after full sale', async () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sapforge-miro-e2e-'));
-  const dataDir = path.join(tmpDir, 'data');
-  const configPath = path.join(tmpDir, 'erp.config.json');
   const port = await getFreePort();
   const baseUrl = `http://127.0.0.1:${port}`;
-
-  fs.mkdirSync(dataDir, { recursive: true });
-  fs.writeFileSync(
-    configPath,
-    JSON.stringify({
+  const ctx = await createTestServerContext(
+    {
       company: {
         name: 'MiroCo',
         slug: 'miro-co',
@@ -262,24 +247,17 @@ test('MIRO end-to-end: partial penny drain, 102 guard, aggregated variance split
         },
       ],
       deployment: {
-        dbType: 'sqlite',
         targetOs: 'both',
         port,
         includeDemoData: false,
         appTitle: 'Miro ERP',
       },
-    })
+    },
+    { prefix: 'sapforge-miro-e2e-', port }
   );
 
   const proc = spawn(process.execPath, [SERVER_SCRIPT], {
-    env: {
-      ...process.env,
-      PORT: String(port),
-      DB_TYPE: 'sqlite',
-      ERP_SANDBOX: '1',
-      ERP_CONFIG_PATH: configPath,
-      ERP_DATA_DIR: dataDir,
-    },
+    env: ctx.env,
     stdio: 'ignore',
   });
 
@@ -881,6 +859,6 @@ test('MIRO end-to-end: partial penny drain, 102 guard, aggregated variance split
     assert.equal(acctBalMinor(postVendorTb, '320'), acctBalMinor(preVendorTb, '320'));
   } finally {
     await stopServer(proc);
-    fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    await ctx.cleanup();
   }
 });
