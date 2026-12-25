@@ -30,7 +30,7 @@ function getFreePort() {
   });
 }
 
-async function waitForHealth(baseUrl, timeoutMs = 10_000) {
+async function waitForHealth(baseUrl, timeoutMs = 20_000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     try {
@@ -482,7 +482,7 @@ test('accounting integrity: full P2P/O2C cycles, MAP reversals, penny drain, 102
     await assertLedgerAndStockMatch(baseUrl, headers, 'after-zero-102-guard');
   } finally {
     await stopServer(proc);
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
 
@@ -549,6 +549,6 @@ test('accounting integrity: legacy stock_value_minor backfill & read-only mismat
     await db.close();
     if (prevDataDir === undefined) delete process.env.ERP_DATA_DIR;
     else process.env.ERP_DATA_DIR = prevDataDir;
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });

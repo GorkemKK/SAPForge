@@ -25,7 +25,7 @@ function getFreePort() {
   });
 }
 
-async function waitForHealth(baseUrl, timeoutMs = 10_000) {
+async function waitForHealth(baseUrl, timeoutMs = 20_000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     try {
@@ -260,7 +260,7 @@ test('F-28 incoming payments: partial receipts, overpayment guard, reversal and 
     assert.equal(acctBalMinor(finalTb, '120'), pre120);
   } finally {
     await stopServer(proc);
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
 
@@ -333,7 +333,7 @@ test('F-28 migration: upgrading pre-031 SQLite DB expands fi_documents CHECK and
     await db.close();
     if (prevDataDir === undefined) delete process.env.ERP_DATA_DIR;
     else process.env.ERP_DATA_DIR = prevDataDir;
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
 
@@ -551,6 +551,6 @@ test('FB03 reverse guard blocks DZ/DR/WE/WA, allows MANUAL, and F-28 guards conc
     assert.equal((await revManual.json()).item.doc_type, 'RV');
   } finally {
     await stopServer(proc);
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });

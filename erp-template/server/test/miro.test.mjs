@@ -31,7 +31,7 @@ function getFreePort() {
   });
 }
 
-async function waitForHealth(baseUrl, timeoutMs = 10_000) {
+async function waitForHealth(baseUrl, timeoutMs = 20_000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     try {
@@ -102,7 +102,7 @@ test('MIRO migrations: FI-disabled install and legacy 320 backfill + paid legacy
     await mmDb.close();
     if (prevDir === undefined) delete process.env.ERP_DATA_DIR;
     else process.env.ERP_DATA_DIR = prevDir;
-    fs.rmSync(mmDir, { recursive: true, force: true });
+    fs.rmSync(mmDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 
   // 2. Legacy 101->320 backfill via 033 + MIRO rejection + paid legacy 102 guard
@@ -225,7 +225,7 @@ test('MIRO migrations: FI-disabled install and legacy 320 backfill + paid legacy
     await legDb.close();
     if (prevDir === undefined) delete process.env.ERP_DATA_DIR;
     else process.env.ERP_DATA_DIR = prevDir;
-    fs.rmSync(legDir, { recursive: true, force: true });
+    fs.rmSync(legDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
 
@@ -632,6 +632,6 @@ test('MIRO end-to-end: partial penny drain, 102 guard, aggregated variance split
     assert.equal(ovD.stock_value_minor, 0);
   } finally {
     await stopServer(proc);
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
