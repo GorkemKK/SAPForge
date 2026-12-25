@@ -200,6 +200,16 @@ export const TCODE_REGISTRY: readonly TCodeMeta[] = [
     path: '/fi/payments',
   },
   {
+    code: 'F-53',
+    module: 'FI',
+    titleTr: 'Tedarikçi Ödemesi',
+    titleEn: 'Outgoing Vendor Payments',
+    descriptionTr: 'MIRO faturaları ve eski 320 borçları için tam/kısmi ödeme (KZ) ve iptal',
+    descriptionEn:
+      'Full and partial outgoing payments (KZ) for MIRO invoices and legacy 320 balances',
+    path: '/fi/vendor-payments',
+  },
+  {
     code: 'PA30',
     module: 'HR',
     titleTr: 'Personel & İzin Yönetimi',

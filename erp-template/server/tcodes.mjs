@@ -34,6 +34,7 @@ export const ALL_TCODES = [
   },
   { code: 'F.01', module: 'FI', titleTr: 'Mizan', titleEn: 'Trial Balance' },
   { code: 'F-28', module: 'FI', titleTr: 'Müşteri Tahsilatı', titleEn: 'Incoming Payments' },
+  { code: 'F-53', module: 'FI', titleTr: 'Tedarikçi Ödemesi', titleEn: 'Outgoing Payments' },
   {
     code: 'PA30',
     module: 'HR',

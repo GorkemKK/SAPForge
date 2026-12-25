@@ -21,6 +21,7 @@ import { FB50FinancePage } from './pages/fi/FB50FinancePage';
 import { FB03DocumentsPage } from './pages/fi/FB03DocumentsPage';
 import { F01TrialBalancePage } from './pages/fi/F01TrialBalancePage';
 import { F28PaymentsPage } from './pages/fi/F28PaymentsPage';
+import { F53VendorPaymentsPage } from './pages/fi/F53VendorPaymentsPage';
 import { PA30HRPage } from './pages/hr/PA30HRPage';
 import { CS01BomsPage } from './pages/pp/CS01BomsPage';
 import { CO01WorkOrdersPage } from './pages/pp/CO01WorkOrdersPage';
@@ -116,6 +117,8 @@ function Workspace() {
         return <F01TrialBalancePage />;
       case 'F-28':
         return <F28PaymentsPage />;
+      case 'F-53':
+        return <F53VendorPaymentsPage />;
       case 'PA30':
         return <PA30HRPage />;
       case 'CS01':

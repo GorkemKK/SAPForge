@@ -278,6 +278,20 @@ export function MIROVendorInvoicesPage() {
       render: (r) => <StatusBadge status={r.status} lang={lang} />,
     },
     {
+      key: 'payment_status',
+      header: L(lang, 'Ödeme', 'Payment'),
+      render: (r) => (
+        <div className="flex flex-col items-start gap-0.5">
+          <StatusBadge status={r.payment_status || 'OPEN'} lang={lang} />
+          {r.status === 'POSTED' && Number(r.remaining_amount ?? 0) > 0 && (
+            <span className="font-mono text-[10px] text-[var(--sap-text-muted)] tabular-nums">
+              {L(lang, 'Kalan:', 'Rem:')} {formatCurrency(r.remaining_amount, currency, lang)}
+            </span>
+          )}
+        </div>
+      ),
+    },
+    {
       key: 'actions',
       header: L(lang, 'İşlem', 'Action'),
       align: 'right',

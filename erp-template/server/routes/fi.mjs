@@ -16,9 +16,11 @@ import {
   reverseDocument,
 } from '../services/ledger.mjs';
 import {
+  listOpenPayables,
   listOpenReceivables,
   listPayments,
   postIncomingPayment,
+  postOutgoingPayment,
   reversePayment,
 } from '../services/payments.mjs';
 
@@ -110,6 +112,27 @@ export async function handleFiRoutes({ req, res, method, pathname, url, db, conf
   if (pathname === '/api/fi/open-receivables' && method === 'GET') {
     const items = await listOpenReceivables(db, config);
     sendJson(res, 200, { items });
+    return true;
+  }
+
+  if (pathname === '/api/fi/open-payables' && method === 'GET') {
+    const data = await listOpenPayables(db, config);
+    sendJson(res, 200, data);
+    return true;
+  }
+
+  if (pathname === '/api/fi/payments/outgoing' && method === 'POST') {
+    const body = await readJsonBody(req);
+    const result = await postOutgoingPayment(db, body, user, config);
+    await logAudit(
+      db,
+      user,
+      'F53_OUTGOING_PAYMENT',
+      'fi_payment',
+      result.payment.id,
+      `${result.payment.payment_no} (${result.payment.invoice_no || 'LEGACY 320'}): ${result.payment.amount} (${result.payment.payment_account})`
+    );
+    sendJson(res, 201, { item: result.payment, ...result });
     return true;
   }
 

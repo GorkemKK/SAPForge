@@ -179,6 +179,17 @@ export const TCODE_REGISTRY: TCodeMeta[] = [
     color: '#0f766e',
   },
   {
+    code: 'F-53',
+    module: 'FI',
+    labelTr: 'Tedarikçi Ödemesi (F-53)',
+    labelEn: 'Outgoing Payments (F-53)',
+    shortTr: 'Ödeme',
+    shortEn: 'Outgoing Pay.',
+    descTr: 'MIRO faturaları ve eski 320 borçları için ödeme (KZ) ve iptal',
+    descEn: 'Outgoing vendor payments (KZ) for MIRO invoices and legacy 320',
+    color: '#047857',
+  },
+  {
     code: 'PA30',
     module: 'HR',
     labelTr: 'Personel & İzin Yönetimi',

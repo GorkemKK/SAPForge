@@ -21,6 +21,7 @@ export type TCodeId =
   | 'FB03'
   | 'F.01'
   | 'F-28'
+  | 'F-53'
   | 'PA30'
   | 'CS01'
   | 'CO01'

@@ -226,63 +226,85 @@ export async function createDbAdapter(config) {
   rawDb.exec('PRAGMA journal_mode = WAL;');
   rawDb.exec('PRAGMA foreign_keys = ON;');
 
-  let txDepth = 0;
+  let outerTxChain = Promise.resolve();
 
-  const sqliteAdapter = {
-    dbType: 'sqlite',
-    dbPath,
+  function makeSqliteTxAdapter(depth) {
+    const adapter = {
+      dbType: 'sqlite',
+      dbPath,
 
-    async queryAll(sql, params = []) {
-      const stmt = rawDb.prepare(sql);
-      const rows = stmt.all(...normalizeParams(params));
-      return normalizeRows(rows);
-    },
+      async queryAll(sql, params = []) {
+        const stmt = rawDb.prepare(sql);
+        const rows = stmt.all(...normalizeParams(params));
+        return normalizeRows(rows);
+      },
 
-    async queryOne(sql, params = []) {
-      const stmt = rawDb.prepare(sql);
-      const row = stmt.get(...normalizeParams(params));
-      return normalizeRow(row || null);
-    },
+      async queryOne(sql, params = []) {
+        const stmt = rawDb.prepare(sql);
+        const row = stmt.get(...normalizeParams(params));
+        return normalizeRow(row || null);
+      },
 
-    async execute(sql, params = []) {
-      const stmt = rawDb.prepare(sql);
-      const info = stmt.run(...normalizeParams(params));
-      return {
-        insertId: info?.lastInsertRowid != null ? Number(info.lastInsertRowid) : null,
-        changes: Number(info?.changes ?? 0),
-        row: null,
-      };
-    },
+      async execute(sql, params = []) {
+        const stmt = rawDb.prepare(sql);
+        const info = stmt.run(...normalizeParams(params));
+        return {
+          insertId: info?.lastInsertRowid != null ? Number(info.lastInsertRowid) : null,
+          changes: Number(info?.changes ?? 0),
+          row: null,
+        };
+      },
 
-    async execRaw(sql) {
-      rawDb.exec(sql);
-    },
+      async execRaw(sql) {
+        rawDb.exec(sql);
+      },
 
-    async transaction(fn) {
-      const isOuter = txDepth === 0;
-      const sp = `sp_${txDepth}`;
-      txDepth++;
-      rawDb.exec(isOuter ? 'BEGIN IMMEDIATE;' : `SAVEPOINT ${sp};`);
-      try {
-        const result = await fn(sqliteAdapter);
-        rawDb.exec(isOuter ? 'COMMIT;' : `RELEASE SAVEPOINT ${sp};`);
-        return result;
-      } catch (err) {
-        try {
-          rawDb.exec(isOuter ? 'ROLLBACK;' : `ROLLBACK TO SAVEPOINT ${sp};`);
-        } catch {
-          // ignore rollback error
+      async transaction(fn) {
+        if (depth > 0) {
+          const sp = `sp_${depth}`;
+          rawDb.exec(`SAVEPOINT ${sp};`);
+          try {
+            const result = await fn(makeSqliteTxAdapter(depth + 1));
+            rawDb.exec(`RELEASE SAVEPOINT ${sp};`);
+            return result;
+          } catch (err) {
+            try {
+              rawDb.exec(`ROLLBACK TO SAVEPOINT ${sp};`);
+            } catch {
+              // ignore rollback error
+            }
+            throw err;
+          }
         }
-        throw err;
-      } finally {
-        txDepth--;
-      }
-    },
 
-    async close() {
-      rawDb.close();
-    },
-  };
+        // Serialize concurrent top-level transactions so they never collide on the single SQLite connection
+        const runOuter = async () => {
+          rawDb.exec('BEGIN IMMEDIATE;');
+          try {
+            const result = await fn(makeSqliteTxAdapter(1));
+            rawDb.exec('COMMIT;');
+            return result;
+          } catch (err) {
+            try {
+              rawDb.exec('ROLLBACK;');
+            } catch {
+              // ignore rollback error
+            }
+            throw err;
+          }
+        };
 
-  return sqliteAdapter;
+        const next = outerTxChain.then(runOuter, runOuter);
+        outerTxChain = next.catch(() => {});
+        return next;
+      },
+
+      async close() {
+        rawDb.close();
+      },
+    };
+    return adapter;
+  }
+
+  return makeSqliteTxAdapter(0);
 }
