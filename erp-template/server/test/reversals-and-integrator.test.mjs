@@ -319,7 +319,23 @@ test('reversals & integrator: DRY_RUN, WEBHOOK mock, SSRF guard, PUT edits, PO r
     assert.equal(revShipJson.item.status, 'CONFIRMED');
     assert.equal(revShipJson.reversalDocument.movement_type, '602');
 
-    // Invoice it now
+    // Stocked order cannot be invoiced before shipment (601)
+    const blockedInv = await fetch(`${baseUrl}/api/sd/orders/${soId}/status`, {
+      method: 'PATCH',
+      headers,
+      body: JSON.stringify({ status: 'INVOICED' }),
+    });
+    assert.equal(blockedInv.status, 409);
+    assert.equal((await blockedInv.json()).error, 'SHIPMENT_REQUIRED');
+
+    // Re-ship, then invoice
+    const reshipRes = await fetch(`${baseUrl}/api/sd/orders/${soId}/status`, {
+      method: 'PATCH',
+      headers,
+      body: JSON.stringify({ status: 'SHIPPED' }),
+    });
+    assert.equal(reshipRes.status, 200);
+
     const invRes = await fetch(`${baseUrl}/api/sd/orders/${soId}/status`, {
       method: 'PATCH',
       headers,

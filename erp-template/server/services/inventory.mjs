@@ -392,6 +392,7 @@ export async function postMaterialDocument(db, payload = {}, user = null, config
 
       const oldPlantQty = toNumber(material.stock_qty, 0);
       const oldMap = toNumber(material.unit_price, 0);
+      const oldValueMinor = Number(material.stock_value_minor || 0);
       const srcLocQty = await getLocationStock(tx, material.id, storageLocation);
 
       let amountMinor = 0;
@@ -404,15 +405,16 @@ export async function postMaterialDocument(db, payload = {}, user = null, config
           Number(raw.unit_price) >= 0
             ? Number(raw.unit_price)
             : oldMap;
-        const newMap = computeMovingAveragePrice(oldPlantQty, oldMap, quantity, unitPrice);
-        const newPlantQty = round2(oldPlantQty + quantity);
-        await setLocationStock(tx, material.id, storageLocation, srcLocQty + quantity);
-        await tx.execute('UPDATE mm_materials SET stock_qty = ?, unit_price = ? WHERE id = ?', [
-          newPlantQty,
-          newMap,
-          material.id,
-        ]);
         amountMinor = toMinor(quantity * unitPrice);
+        const newPlantQty = round2(oldPlantQty + quantity);
+        const newValueMinor = oldValueMinor + amountMinor;
+        const newMap =
+          newPlantQty > 0 ? round2(newValueMinor / 100 / newPlantQty) : round2(unitPrice);
+        await setLocationStock(tx, material.id, storageLocation, srcLocQty + quantity);
+        await tx.execute(
+          'UPDATE mm_materials SET stock_qty = ?, unit_price = ?, stock_value_minor = ? WHERE id = ?',
+          [newPlantQty, newMap, newValueMinor, material.id]
+        );
 
         if (poId && movementType === '101') {
           const po = await tx.queryOne('SELECT vendor_id FROM mm_purchase_orders WHERE id = ?', [
@@ -428,12 +430,15 @@ export async function postMaterialDocument(db, payload = {}, user = null, config
           });
         }
         const newPlantQty = round2(Math.max(0, oldPlantQty - quantity));
+        amountMinor =
+          newPlantQty === 0 ? oldValueMinor : Math.min(oldValueMinor, toMinor(quantity * oldMap));
+        const newValueMinor = Math.max(0, oldValueMinor - amountMinor);
+        const newMap = newPlantQty > 0 ? round2(newValueMinor / 100 / newPlantQty) : oldMap;
         await setLocationStock(tx, material.id, storageLocation, round2(srcLocQty - quantity));
-        await tx.execute('UPDATE mm_materials SET stock_qty = ? WHERE id = ?', [
-          newPlantQty,
-          material.id,
-        ]);
-        amountMinor = toMinor(quantity * oldMap);
+        await tx.execute(
+          'UPDATE mm_materials SET stock_qty = ?, unit_price = ?, stock_value_minor = ? WHERE id = ?',
+          [newPlantQty, newMap, newValueMinor, material.id]
+        );
       } else if (def.direction === 'TRANSFER') {
         if (srcLocQty < quantity) {
           throw httpError(409, 'INSUFFICIENT_STOCK', `Insufficient stock in ${storageLocation}`, {
@@ -582,6 +587,8 @@ export async function cancelMaterialDocument(db, id, user = null, reason = '', c
       if (!mat) continue;
       const qty = toNumber(it.quantity, 0);
       const plantQty = toNumber(mat.stock_qty, 0);
+      const oldValueMinor = Number(mat.stock_value_minor || 0);
+      const reversedAmountMinor = Number(it.amount_minor || 0);
       const srcQty = await getLocationStock(tx, mat.id, it.storage_location);
 
       if (def.direction === 'IN') {
@@ -593,17 +600,58 @@ export async function cancelMaterialDocument(db, id, user = null, reason = '', c
             { material_id: mat.id, available: srcQty }
           );
         }
+        const remainingQty = round2(plantQty - qty);
+        if (remainingQty < 0) {
+          throw httpError(
+            409,
+            'INSUFFICIENT_STOCK',
+            `Cannot cancel receipt: remaining plant quantity would be negative (${remainingQty})`,
+            { material_id: mat.id, available: plantQty }
+          );
+        }
+        const remainingValueMinor = oldValueMinor - reversedAmountMinor;
+        if (remainingValueMinor < 0) {
+          throw httpError(
+            409,
+            'NEGATIVE_STOCK_VALUE',
+            `Cannot cancel receipt: reversing ${fromMinor(reversedAmountMinor)} would result in negative stock value (${fromMinor(remainingValueMinor)})`,
+            {
+              material_id: mat.id,
+              stock_value_minor: oldValueMinor,
+              reversed_amount_minor: reversedAmountMinor,
+            }
+          );
+        }
+        if (remainingQty === 0 && remainingValueMinor > 0) {
+          throw httpError(
+            409,
+            'STOCK_VALUE_MISMATCH_ON_ZERO_QTY',
+            `Cannot cancel receipt: remaining quantity would be 0 with non-zero stock value (${fromMinor(remainingValueMinor)})`,
+            {
+              material_id: mat.id,
+              remaining_value_minor: remainingValueMinor,
+            }
+          );
+        }
+        const newMap =
+          remainingQty > 0
+            ? round2(remainingValueMinor / 100 / remainingQty)
+            : toNumber(mat.unit_price, 0);
         await setLocationStock(tx, mat.id, it.storage_location, round2(srcQty - qty));
-        await tx.execute('UPDATE mm_materials SET stock_qty = ? WHERE id = ?', [
-          round2(Math.max(0, plantQty - qty)),
-          mat.id,
-        ]);
+        await tx.execute(
+          'UPDATE mm_materials SET stock_qty = ?, unit_price = ?, stock_value_minor = ? WHERE id = ?',
+          [remainingQty, newMap, remainingValueMinor, mat.id]
+        );
       } else if (def.direction === 'OUT') {
+        const newPlantQty = round2(plantQty + qty);
+        const newValueMinor = oldValueMinor + reversedAmountMinor;
+        const newMap =
+          newPlantQty > 0 ? round2(newValueMinor / 100 / newPlantQty) : toNumber(mat.unit_price, 0);
         await setLocationStock(tx, mat.id, it.storage_location, round2(srcQty + qty));
-        await tx.execute('UPDATE mm_materials SET stock_qty = ? WHERE id = ?', [
-          round2(plantQty + qty),
-          mat.id,
-        ]);
+        await tx.execute(
+          'UPDATE mm_materials SET stock_qty = ?, unit_price = ?, stock_value_minor = ? WHERE id = ?',
+          [newPlantQty, newMap, newValueMinor, mat.id]
+        );
       } else if (def.direction === 'TRANSFER') {
         const dstQty = await getLocationStock(tx, mat.id, it.to_storage_location);
         if (dstQty < qty) {
@@ -707,6 +755,7 @@ export async function getStockOverview(db) {
         ? round2(locations.reduce((s, l) => s + l.quantity, 0))
         : toNumber(m.stock_qty, 0);
     const mapPrice = round2(toNumber(m.unit_price, 0));
+    const stockValueMinor = Number(m.stock_value_minor || 0);
     return {
       material_id: m.id,
       code: m.code,
@@ -714,8 +763,86 @@ export async function getStockOverview(db) {
       unit: m.unit || 'ADET',
       map: mapPrice,
       total_qty: totalQty,
-      total_value: round2(totalQty * mapPrice),
+      stock_value_minor: stockValueMinor,
+      total_value: fromMinor(stockValueMinor),
       locations,
     };
   });
+}
+
+export async function getInventoryLedgerReconciliation(db) {
+  const materials = await db.queryAll('SELECT * FROM mm_materials ORDER BY code ASC');
+  const stockRows = await db.queryAll(
+    'SELECT material_id, COALESCE(SUM(quantity), 0) AS loc_qty FROM mm_stock GROUP BY material_id'
+  );
+  const locMap = new Map(stockRows.map((r) => [r.material_id, round2(toNumber(r.loc_qty, 0))]));
+
+  let totalStockValueMinor = 0;
+  const materialAnomalies = [];
+
+  for (const m of materials) {
+    const qty = round2(toNumber(m.stock_qty, 0));
+    const locQty = round2(locMap.get(m.id) ?? 0);
+    const valMinor = Number(m.stock_value_minor || 0);
+    const unitPrice = round2(toNumber(m.unit_price, 0));
+    totalStockValueMinor += valMinor;
+
+    const issues = [];
+    if (Math.abs(qty - locQty) > 0.0001) {
+      issues.push(`stock_qty (${qty}) != sum(mm_stock) (${locQty})`);
+    }
+    if (qty === 0 && valMinor !== 0) {
+      issues.push(`zero quantity with non-zero stock_value_minor (${valMinor})`);
+    }
+    if (valMinor < 0) {
+      issues.push(`negative stock_value_minor (${valMinor})`);
+    }
+    if (qty > 0 && Math.abs(valMinor - toMinor(qty * unitPrice)) > Math.ceil(qty)) {
+      issues.push(
+        `stock_value_minor (${valMinor}) diverges from qty*map (${toMinor(qty * unitPrice)})`
+      );
+    }
+
+    if (issues.length > 0) {
+      materialAnomalies.push({
+        material_id: m.id,
+        code: m.code,
+        name: m.name,
+        stock_qty: qty,
+        location_qty: locQty,
+        unit_price: unitPrice,
+        stock_value_minor: valMinor,
+        issues,
+      });
+    }
+  }
+
+  let ledgerInventoryMinor = 0;
+  try {
+    const row = await db.queryOne(
+      `SELECT COALESCE(SUM(debit_minor - credit_minor), 0) AS bal
+       FROM fi_lines
+       WHERE account_code IN ('150', '153')`
+    );
+    ledgerInventoryMinor = Number(row?.bal || 0);
+  } catch (err) {
+    const msg = String(err?.message || '');
+    if (/no such table|does not exist/i.test(msg)) {
+      ledgerInventoryMinor = 0;
+    } else {
+      throw err;
+    }
+  }
+
+  const differenceMinor = totalStockValueMinor - ledgerInventoryMinor;
+  return {
+    is_reconciled: differenceMinor === 0 && materialAnomalies.length === 0,
+    total_stock_value_minor: totalStockValueMinor,
+    total_stock_value: fromMinor(totalStockValueMinor),
+    ledger_inventory_minor: ledgerInventoryMinor,
+    ledger_inventory_value: fromMinor(ledgerInventoryMinor),
+    difference_minor: differenceMinor,
+    difference: fromMinor(differenceMinor),
+    material_anomalies: materialAnomalies,
+  };
 }

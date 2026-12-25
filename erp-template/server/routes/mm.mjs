@@ -15,6 +15,7 @@ import {
 import { recordChanges } from '../services/change-documents.mjs';
 import {
   cancelMaterialDocument,
+  getInventoryLedgerReconciliation,
   getMaterialDocumentById,
   getStockOverview,
   listMaterialDocuments,
@@ -87,6 +88,12 @@ export async function handleMmRoutes({ req, res, method, pathname, url, db, conf
   if (pathname === '/api/mm/stock-overview' && method === 'GET') {
     const items = await getStockOverview(db);
     sendJson(res, 200, { items });
+    return true;
+  }
+
+  if (pathname === '/api/mm/reconciliation' && method === 'GET') {
+    const report = await getInventoryLedgerReconciliation(db);
+    sendJson(res, 200, report);
     return true;
   }
 
@@ -170,47 +177,59 @@ export async function handleMmRoutes({ req, res, method, pathname, url, db, conf
 
     const customFields =
       body.custom_fields && typeof body.custom_fields === 'object' ? body.custom_fields : {};
-    const initialQty = Math.max(0, toNumber(body.stock_qty, 0));
+    const initialQty = Math.max(0, round2(toNumber(body.stock_qty, 0)));
+    const initialPrice = Math.max(0, round2(toNumber(body.unit_price, 0)));
     const warehouse = sanitizeText(body.warehouse || '0001', 40);
     const storageLoc = ['0001', '0002', '0003'].includes(warehouse) ? warehouse : '0001';
 
     try {
-      const insert = await db.execute(
-        `INSERT INTO mm_materials (code, name, category, unit, stock_qty, min_stock, unit_price, warehouse, custom_fields, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          code,
-          name,
-          sanitizeText(body.category || 'Genel', 100),
-          sanitizeText(body.unit || 'ADET', 20).toUpperCase(),
-          initialQty,
-          Math.max(0, toNumber(body.min_stock, 0)),
-          Math.max(0, round2(toNumber(body.unit_price, 0))),
-          storageLoc,
-          JSON.stringify(customFields),
-          new Date().toISOString(),
-        ]
-      );
-      if (initialQty > 0) {
-        await db.execute(
-          `INSERT INTO mm_stock (material_id, storage_location, quantity)
-           VALUES (?, ?, ?)
-           ON CONFLICT (material_id, storage_location) DO UPDATE SET quantity = excluded.quantity`,
-          [insert.insertId, storageLoc, initialQty]
+      const created = await db.transaction(async (tx) => {
+        const insert = await tx.execute(
+          `INSERT INTO mm_materials (code, name, category, unit, stock_qty, min_stock, unit_price, stock_value_minor, warehouse, custom_fields, created_at)
+           VALUES (?, ?, ?, ?, 0, ?, ?, 0, ?, ?, ?)`,
+          [
+            code,
+            name,
+            sanitizeText(body.category || 'Genel', 100),
+            sanitizeText(body.unit || 'ADET', 20).toUpperCase(),
+            Math.max(0, toNumber(body.min_stock, 0)),
+            initialPrice,
+            storageLoc,
+            JSON.stringify(customFields),
+            new Date().toISOString(),
+          ]
         );
-      }
-      const created = await db.queryOne('SELECT * FROM mm_materials WHERE id = ?', [
-        insert.insertId,
-      ]);
+        if (initialQty > 0) {
+          await postMaterialDocument(
+            tx,
+            {
+              movement_type: '561',
+              reference: code,
+              header_text: `Opening stock for ${code}`,
+              items: [
+                {
+                  material_id: insert.insertId,
+                  quantity: initialQty,
+                  unit_price: initialPrice,
+                  storage_location: storageLoc,
+                },
+              ],
+            },
+            user,
+            config
+          );
+        }
+        return tx.queryOne('SELECT * FROM mm_materials WHERE id = ?', [insert.insertId]);
+      });
       await recordChanges(db, {
         objectClass: 'material',
-        objectId: insert.insertId,
+        objectId: created.id,
         after: created,
         fields: MATERIAL_CHANGE_FIELDS,
         changeType: 'I',
         user,
       });
-      await logAudit(db, user, 'CREATE', 'mm_material', insert.insertId, `${code} - ${name}`);
+      await logAudit(db, user, 'CREATE', 'mm_material', created.id, `${code} - ${name}`);
       sendJson(res, 201, { item: formatMaterial(created), ...formatMaterial(created) });
     } catch (err) {
       if (isUniqueError(err)) {
@@ -244,41 +263,48 @@ export async function handleMmRoutes({ req, res, method, pathname, url, db, conf
         : existingCf;
 
     const oldQty = toNumber(existing.stock_qty, 0);
-    const nextQty = Math.max(0, toNumber(body.stock_qty ?? existing.stock_qty, 0));
-    const qtyDelta = round2(nextQty - oldQty);
+    const oldPrice = round2(toNumber(existing.unit_price, 0));
+    if (body.stock_qty != null && Math.abs(toNumber(body.stock_qty, oldQty) - oldQty) > 0.0001) {
+      sendJson(res, 409, {
+        error: 'USE_MIGO_FOR_STOCK_CHANGES',
+        message:
+          'Stock quantity must be changed via MIGO goods movements to keep inventory and FI ledger reconciled',
+      });
+      return true;
+    }
+    if (
+      body.unit_price != null &&
+      oldQty > 0 &&
+      Math.abs(round2(toNumber(body.unit_price, oldPrice)) - oldPrice) > 0.0001
+    ) {
+      sendJson(res, 409, {
+        error: 'USE_MIGO_FOR_STOCK_CHANGES',
+        message: 'Unit price of valuated stock cannot be edited directly; use MIGO movements',
+      });
+      return true;
+    }
+    const nextPrice =
+      oldQty === 0 && body.unit_price != null
+        ? Math.max(0, round2(toNumber(body.unit_price, oldPrice)))
+        : oldPrice;
 
     try {
       await db.execute(
         `UPDATE mm_materials
-         SET code = ?, name = ?, category = ?, unit = ?, stock_qty = ?, min_stock = ?, unit_price = ?, warehouse = ?, custom_fields = ?
+         SET code = ?, name = ?, category = ?, unit = ?, min_stock = ?, unit_price = ?, warehouse = ?, custom_fields = ?
          WHERE id = ?`,
         [
           code,
           name,
           sanitizeText(body.category ?? existing.category, 100),
           sanitizeText(body.unit ?? existing.unit, 20).toUpperCase(),
-          nextQty,
           Math.max(0, toNumber(body.min_stock ?? existing.min_stock, 0)),
-          Math.max(0, round2(toNumber(body.unit_price ?? existing.unit_price, 0))),
+          nextPrice,
           sanitizeText(body.warehouse ?? existing.warehouse, 40),
           JSON.stringify(customFields),
           id,
         ]
       );
-      if (qtyDelta !== 0) {
-        const locRow = await db.queryOne(
-          'SELECT quantity FROM mm_stock WHERE material_id = ? AND storage_location = ?',
-          [id, '0001']
-        );
-        const curLocQty = toNumber(locRow?.quantity, 0);
-        const newLocQty = round2(Math.max(0, curLocQty + qtyDelta));
-        await db.execute(
-          `INSERT INTO mm_stock (material_id, storage_location, quantity)
-           VALUES (?, '0001', ?)
-           ON CONFLICT (material_id, storage_location) DO UPDATE SET quantity = excluded.quantity`,
-          [id, newLocQty]
-        );
-      }
       const updated = await db.queryOne('SELECT * FROM mm_materials WHERE id = ?', [id]);
       await recordChanges(db, {
         objectClass: 'material',

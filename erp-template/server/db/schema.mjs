@@ -4,6 +4,7 @@ import m003AuthHardening from './migrations/003_auth_hardening.mjs';
 import m004ChangeDocuments from './migrations/004_change_documents.mjs';
 import m005Integrations from './migrations/005_integrations.mjs';
 import m010Mm from './migrations/010_mm.mjs';
+import m011MmStockValuation from './migrations/011_mm_stock_valuation.mjs';
 import m020Sd from './migrations/020_sd.mjs';
 import m030FiLedger from './migrations/030_fi_ledger.mjs';
 import m040Hr from './migrations/040_hr.mjs';
@@ -16,6 +17,7 @@ export const MIGRATIONS = [
   m004ChangeDocuments,
   m005Integrations,
   m010Mm,
+  m011MmStockValuation,
   m020Sd,
   m030FiLedger,
   m040Hr,

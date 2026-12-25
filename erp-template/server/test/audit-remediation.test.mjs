@@ -296,18 +296,19 @@ test('audit integration: RBAC, 413 body limit, XFF ignored, qty validation, WO s
     assert.equal(matRes.status, 201);
     const matId = (await matRes.json()).item.id;
 
-    // 2. MM01 PUT stock_qty delta syncs mm_stock (MMBE)
+    // 2. MM01 PUT stock_qty edit is blocked (must use MIGO to keep ledger reconciled)
     const matPut = await fetch(`${baseUrl}/api/mm/materials/${matId}`, {
       method: 'PUT',
       headers: mmH,
       body: JSON.stringify({ stock_qty: 25 }),
     });
-    assert.equal(matPut.status, 200);
+    assert.equal(matPut.status, 409);
+    assert.equal((await matPut.json()).error, 'USE_MIGO_FOR_STOCK_CHANGES');
     const overview = await (
       await fetch(`${baseUrl}/api/mm/stock-overview`, { headers: mmH })
     ).json();
     const ovItem = overview.items.find((i) => i.material_id === matId);
-    assert.equal(ovItem.total_qty, 25);
+    assert.equal(ovItem.total_qty, 10);
 
     // 3. Reject zero/negative quantities on PO, SO, BOM (422)
     assert.equal(

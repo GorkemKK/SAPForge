@@ -351,6 +351,13 @@ async function main() {
     const orderId = orderRes.json?.item?.id ?? orderRes.json?.id;
     assert.ok(orderId, 'missing created order id');
 
+    const shipStatusRes = await requestJson(`${erpUrl}/api/sd/orders/${orderId}/status`, {
+      method: 'PATCH',
+      headers: authHeaders,
+      body: JSON.stringify({ status: 'SHIPPED' }),
+    });
+    assert.equal(shipStatusRes.status, 200, `PATCH order SHIPPED failed: ${shipStatusRes.text}`);
+
     const invoiceStatusRes = await requestJson(`${erpUrl}/api/sd/orders/${orderId}/status`, {
       method: 'PATCH',
       headers: authHeaders,

@@ -536,6 +536,25 @@ export async function handleSdRoutes({ req, res, method, pathname, db, config, u
         }
       }
 
+      if (
+        nextStatus === 'INVOICED' &&
+        order.status !== 'SHIPPED' &&
+        order.status !== 'INVOICED' &&
+        mmEnabled
+      ) {
+        const orderItems = safeJsonParse(order.items_json, []);
+        const hasStockedItem = orderItems.some((it) => Boolean(parsePositiveInt(it.material_id)));
+        if (hasStockedItem) {
+          return {
+            errorStatus: 409,
+            errorBody: {
+              error: 'SHIPMENT_REQUIRED',
+              message: 'Stocked sales orders must be SHIPPED (601 goods issue) before invoicing',
+            },
+          };
+        }
+      }
+
       let deliveryDoc = null;
       if (nextStatus === 'SHIPPED' && order.status !== 'SHIPPED' && mmEnabled) {
         const orderItems = safeJsonParse(order.items_json, []);
