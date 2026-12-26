@@ -1,5 +1,16 @@
 ### SAPForge
 
+<p align="center">
+  <a href="https://github.com/GorkemKK/SAPForge/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/GorkemKK/SAPForge/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white">
+  <img alt="React" src="https://img.shields.io/badge/React-20232A?logo=react&logoColor=61DAFB">
+  <img alt="Node.js" src="https://img.shields.io/badge/Node.js-339933?logo=nodedotjs&logoColor=white">
+  <img alt="SQLite / PostgreSQL" src="https://img.shields.io/badge/DB-SQLite%20%2F%20PostgreSQL-4169E1?logo=postgresql&logoColor=white">
+  <br>
+  <a href="https://sapforge.onrender.com"><img alt="Live Demo" src="https://img.shields.io/badge/Live-Demo-2EA44F"></a>
+  <a href="LICENSE"><img alt="License MIT" src="https://img.shields.io/badge/License-MIT-brightgreen"></a>
+</p>
+
 SAPForge is a web-based ERP configurator that generates and packages a standalone, modular ERP web application inspired by SAP workflows and transaction codes. You pick the company details, modules, currency, VAT rate, custom fields, and initial user roles in the browser, preview the UI and SQL schema live, test an isolated instance in the built-in sandbox, and export either a local folder install or a portable `.zip` archive.
 
 SAPForge is an independent open-source project and is not affiliated with SAP SE. It is built for demos, learning, and prototyping; review and harden it independently before using it in a production environment.
